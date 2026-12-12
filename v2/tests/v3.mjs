@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { PGlite } from "@electric-sql/pglite";
+
+const db = new PGlite();
+const file = (name) => readFile(new URL("../backend/" + name + ".sql", import.meta.url), "utf8");
+const run = (sql, ...args) => db.query(sql, args).then((q) => q.rows);
+const fail = (call, code) => assert.rejects(call, (e) => !code || e.code === code);
+const [alice, bob, vehicle, id] = Array.from({ length: 4 }, () => randomUUID());
+const login = (user) => db.exec(`reset role; set role authenticated; set test.user_id='${user}'`);
+const write = (car, event, rev=0) => run("select public.write_event($1,$2,$3)",car,event,rev);
+const remove = (car, key, rev) => run("select public.delete_event($1,$2,$3)",car,key,rev);
+const create = (name, km=null, tank=null) => run("select public.create_vehicle($1,$2,$3) as car",name,km,tank);
+const ledger = async (car) => (await run("select ledger from public.auto_ledgers where vehicle_id=$1",car))[0]?.ledger;
+const sample = {
+  id, date:"2024-02-29", kind:"expense", title:"Sample", status:"Підтверджено",
+  category:"Тест", source:"Test", paid:12.34, tags:["tag A","tag B"], note:"", liters:null
+};
+const part = {name:"Part", quantity:2, unit:"unit", unit_price_uah:null, amount_uah:null};
+const visit = {
+  expense_id:"v", date:sample.date, service:"Workshop", description:"Notes", odometer_km:null,
+  labor_total_uah:10, parts_total_uah:2.34, total_uah:sample.paid,
+  parts:[part], labor:[{name:"Labor",amount_uah:10}], comments:["first","second"]
+};
+const {kind, ...base} = sample;
+const source = {
+  items:[
+    {...base,id:"v",category:"СТО"},
+    {...base,id:"f",title:"Example OKKO",category:"Пальне",liters:1.235},
+    {...base,id:"p",date:"2023-12",category:"СТО",tags:["Запчастини"],parts:[part]},
+    {...base,id:"r",date:"",category:"",source:"",paid:null,status:"На звірку",note:"Original"},
+    {...base,id:"s",category:"СТО"}
+  ],
+  services:[visit], drive:[500,30,10,20],
+};
+try {
+  await db.exec(`create role anon;create role authenticated;create schema auth;
+    grant usage on schema auth to authenticated;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$select current_setting('test.user_id',true)::uuid$$;
+    insert into auth.users values ('${alice}'),('${bob}')`);
+  await db.exec(await file("schema"));
+  await db.exec(await file("expenses"));
+  const sql = await file("v3");
+  const bad = {...source,services:[{...visit,expense_id:"absent"}]};
+  await run("insert into public.auto_ledgers values ($1,$2,'Sample',$3)",alice,vehicle,bad);
+  await assert.rejects(db.exec(sql),/roundtrip/);
+  await db.exec("rollback");
+  assert.deepEqual(await ledger(vehicle),bad);
+  await run("update public.auto_ledgers set ledger=$1",source);
+  await db.exec(sql);
+  await assert.rejects(db.exec(sql));
+  await db.exec("rollback");
+  assert.deepEqual((await run("select ledger from autostat_private.auto_ledgers"))[0].ledger,source);
+  assert.equal((await run("select to_regprocedure('public.save_expense(uuid,text,jsonb,jsonb)') as fn"))[0].fn,null);
+
+  await db.exec("set role anon");
+  await fail(ledger(vehicle),"42501");
+  await fail(write(vehicle,sample),"42501");
+  await fail(create("test"),"42501");
+  await fail(remove(vehicle,"p",1),"42501");
+  await login(bob);
+  for (const t of ["vehicles","expenses","categories","payment_sources","tags","expense_tags",
+    "expense_comments","expense_parts","service_visits","service_labor","fuel_entries","auto_ledgers"]) {
+    assert.deepEqual(await run("select * from public."+t),[]);
+    assert.equal((await run("select has_table_privilege(current_user,$1,'DELETE') as allowed","public."+t))[0].allowed,false);
+  }
+  await fail(run("select * from autostat_private.auto_ledgers"),"42501");
+  await fail(run("select autostat_private.store_event($1,$2,$3,0,true)",alice,vehicle,sample),"42501");
+  await fail(write(vehicle,sample),"42501");
+  await fail(remove(vehicle,"v",1),"42501");
+  await fail(create("  "));
+  await fail(create("x",12,-1));
+  const bobCar=(await create("Demo"))[0].car;
+  assert.deepEqual(await ledger(bobCar),{items:[],services:[],drive:[null,null]});
+  await write(bobCar,sample);
+  assert.equal((await ledger(bobCar)).items.length,1);
+  await login(alice);
+  assert.equal(await ledger(bobCar),undefined);
+  const restored=await ledger(vehicle);
+  assert.deepEqual(restored.items.map(e=>e.kind),["visit","fuel","parts","expense","service"]);
+  assert.deepEqual(restored.services,source.services);
+  assert.deepEqual(restored.drive,source.drive);
+  assert.equal(restored.items[1].station,"OKKO");
+  assert.deepEqual(restored.items[0].comments,visit.comments);
+  assert.deepEqual(restored.items[2].parts,[part]);
+  await fail(run("update public.expenses set paid=1"),"42501");
+  await fail(write(vehicle,{...sample,owner_id:bob}),"22023");
+  for(const patch of [{source:" "},{title:null},{date:"2023-02-29"},{date:""},{date:"2024-13"},
+    {paid:1.234},{paid:-1},{paid:"3"},{kind:"other"},{tags:["a","a"]},{comments:[null]},
+    {kind:"fuel",category:"Пальне",station:"Test",liters:-1},{id:"legacy"},
+    {kind:"visit",category:"СТО",visit:{...visit,expense_id:id,parts_total_uah:5}},
+    {kind:"visit",category:"СТО",visit:{...visit,expense_id:id,labor_total_uah:null,parts_total_uah:100}},
+    {comments:["x".repeat(4001)]},{comments:Array(101).fill("x")},{paid:null},
+    {kind:"parts",category:"СТО",parts:[{...part,quantity:0}]}]) {
+    await fail(write(vehicle,{...sample,...patch}));
+  }
+  await write(vehicle,{...sample,status:"На звірку"});
+  await fail(write(vehicle,sample),"PT409");
+  const saved=(await ledger(vehicle)).items.at(-1);
+  assert.equal(saved.status,"Підтверджено");
+  assert.equal(saved.version,1);
+  const edit={...saved,category:"СТО",kind:"parts",parts:[part],comments:["ok"]};
+  await write(vehicle,edit,1);
+  await fail(write(vehicle,edit,1),"PT409");
+  await fail(remove(vehicle,id,1),"PT409");
+  await fail(write(vehicle,{...edit,parts:[{...part,amount_uah:-2}]},2));
+  const readback=(await ledger(vehicle)).items.at(-1);
+  assert.deepEqual(readback.parts,[part]);
+  assert.equal(readback.version,2);
+  const converted={...readback,kind:"visit",parts:[],visit:{...visit,expense_id:id,comments:["ok"]}};
+  await write(vehicle,converted,2);
+  assert.equal((await ledger(vehicle)).services.length,2);
+  await write(vehicle,{...saved,kind:"fuel",station:"Station",liters:12.25,category:"Пальне"},3);
+  assert.equal((await ledger(vehicle)).services.length,1);
+  await remove(vehicle,id,4);
+  assert.deepEqual(await ledger(vehicle),restored);
+  await write(vehicle,{...restored.items[0],comments:["updated"],visit:{...visit,comments:["updated"]}},1);
+  assert.deepEqual((await ledger(vehicle)).services[0].comments,["updated"]);
+  await remove(vehicle,"v",2);
+  assert.equal((await ledger(vehicle)).services.length,0);
+  assert.deepEqual(await run("select * from public.service_labor"),[]);
+  await write(vehicle,{...restored.items[3],comments:Array(100).fill("x")},1);
+  await write(vehicle,{...restored.items[3],comments:["x".repeat(4000)]},2);
+  const reviewed=(await ledger(vehicle)).items[2];
+  assert.equal(reviewed.comments[0].length,4000);
+  assert.equal(reviewed.paid,null);
+  assert.equal(reviewed.source,"");
+  assert.equal((await ledger(vehicle)).items[2].status,"На звірку");
+  await login(bob);
+  assert.equal((await ledger(bobCar)).items.length,1);
+  console.log("PASS relational upgrade, rollback, isolation, CRUD, validation, concurrency and visit links");
+} catch (e) {
+  console.error(e.message,e.where,e.detail,e.position);
+  process.exitCode=1;
+} finally {
+  await db.close();
+}

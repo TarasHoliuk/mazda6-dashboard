@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import {
   Button,
+  Chip,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -137,38 +138,71 @@ function Details({ v }: { v: Visit }) {
   );
 }
 type Cell = string | number | null;
+type Filter = {
+  title: string;
+  values: (r: Expense) => string[];
+  defaultValue?: string;
+};
+const monthFilter: Filter = { title: "Місяць", values: (r) => [period(r)] };
 export default function Dashboard({ car }: { car: Vehicle }) {
   const { items, services, drive } = car.ledger;
-  const [tab, setTab] = useState(0),
-    [month, M] = useState(""),
-    [category, C] = useState(""),
-    [tag, T] = useState(""),
-    [source, S] = useState(""),
-    [pump, P] = useState(""),
-    [status, U] = useState("Враховані"),
-    [sort, order] = useState([0, -1]),
-    [comment, open] = useState<Visit | null>(null),
-    [params, setParams] = useState(drive.map(String));
-  const base = items.filter(
-    (r) =>
-      (!month || period(r) === month) &&
-      (!category || r.category === category) &&
-      (!tag || r.tags.includes(tag)) &&
-      (!source || (r.source || "Не вказано") === source),
+  const [tab, setTab] = useState(0);
+  const [selections, setSelections] = useState<Record<string, string>[]>([
+    {},
+    {},
+    {},
+  ]);
+  const [sort, order] = useState([0, -1]);
+  const [comment, open] = useState<Visit | null>(null);
+  const visits = new Map(services.map((v) => [v.expense_id, v]));
+  function workType(r: Expense) {
+    if (/до оплати/i.test(r.status)) return "До оплати";
+    if (/рекоменд|планується/i.test(r.status)) return "Рекомендація";
+    if (visits.has(r.id)) return "Візит";
+    return r.tags.includes("Запчастини") ? "Придбання деталей" : "Запис СТО";
+  }
+  const fills = items.filter((r) => paid(r) && fuel(r));
+  const serviceItems = items.filter(
+    (r) => r.category === "СТО" || visits.has(r.id),
   );
-  const picks = base.filter((r) =>
-    status === "Враховані" ? paid(r) : !status || r.status === status,
+  const datasets = [items, fills, serviceItems];
+  const tags: Filter = { title: "Тег", values: (r) => r.tags };
+  const filters: Filter[][] = [
+    [
+      monthFilter,
+      { title: "Категорія", values: (r) => [r.category] },
+      tags,
+      { title: "Джерело платежу", values: (r) => [r.source || "Не вказано"] },
+      {
+        title: "Статус",
+        defaultValue: "Враховані",
+        values: (r) => (paid(r) ? ["Враховані", r.status] : [r.status]),
+      },
+    ],
+    [monthFilter, { title: "АЗС", values: (r) => [station(r)] }],
+    [
+      monthFilter,
+      { title: "Тип запису", values: (r) => [workType(r)] },
+      tags,
+      {
+        title: "Сервіс",
+        values: (r) => [visits.get(r.id)?.service || "Не вказано"],
+      },
+    ],
+  ];
+  const active = selections[tab];
+  function update(next: Record<string, string>) {
+    setSelections((previous) =>
+      previous.map((entry, i) => (i === tab ? next : entry)),
+    );
+  }
+  const controls = filters[tab].map((filter) => ({
+    ...filter,
+    value: active[filter.title] ?? filter.defaultValue ?? "",
+  }));
+  const rows = datasets[tab].filter((r) =>
+    controls.every((f) => !f.value || f.values(r).includes(f.value)),
   );
-  const rows =
-    tab === 1
-      ? picks.filter((r) => fuel(r) && (!pump || station(r) === pump))
-      : tab === 2
-        ? picks.filter(
-            (r) =>
-              r.category === "СТО" ||
-              services.some((s) => s.expense_id === r.id),
-          )
-        : picks;
   const total = rows.reduce((s, r) => s + (r.paid ?? 0), 0),
     liters = rows.reduce((s, r) => s + (r.liters ?? 0), 0);
   const monthly = group(rows, period),
@@ -178,10 +212,8 @@ export default function Dashboard({ car }: { car: Vehicle }) {
     (r) => r.date,
     true,
   );
-  const whole = items
-    .filter((r) => paid(r) && fuel(r))
-    .reduce((s, r) => s + (r.liters ?? 0), 0);
-  const [km, tank, start, end] = params.map(Number),
+  const whole = fills.reduce((s, r) => s + (r.liters ?? 0), 0);
+  const [km, tank, start, end] = drive,
     used = whole + (tank * (start - end)) / 100;
   const metrics =
     tab === 1
@@ -218,16 +250,8 @@ export default function Dashboard({ car }: { car: Vehicle }) {
             "Сума, ₴",
           ];
   const mapped = rows.map((r) => {
-    const v = services.find((x) => x.expense_id === r.id);
-    const kind = /до оплати/i.test(r.status)
-      ? "До оплати"
-      : /рекоменд|планується/i.test(r.status)
-        ? "Рекомендація"
-        : v
-          ? "Візит"
-          : r.tags.includes("Запчастини")
-            ? "Придбання деталей"
-            : "Запис СТО";
+    const v = visits.get(r.id);
+    const kind = workType(r);
     const cells: Cell[] =
       tab === 1
         ? [
@@ -277,7 +301,6 @@ export default function Dashboard({ car }: { car: Vehicle }) {
         onChange={(_, n) => {
           setTab(n);
           order([0, -1]);
-          U(n === 2 ? "" : "Враховані");
         }}
         variant="scrollable"
         aria-label="Розділи журналу"
@@ -287,45 +310,32 @@ export default function Dashboard({ car }: { car: Vehicle }) {
         ))}
       </Tabs>
       <div className="filters">
-        <Choice
-          title="Місяць"
-          value={month}
-          change={M}
-          options={unique(items.map(period))}
-        />
-        <Choice
-          title="Категорія"
-          value={category}
-          change={C}
-          options={unique(items.map((r) => r.category).filter(Boolean))}
-        />
-        <Choice
-          title="Тег"
-          value={tag}
-          change={T}
-          options={unique(items.flatMap((r) => r.tags))}
-        />
-        <Choice
-          title="Джерело платежу"
-          value={source}
-          change={S}
-          options={unique(items.map((r) => r.source || "Не вказано"))}
-        />
-        <Choice
-          title="Статус"
-          value={status}
-          change={U}
-          options={["Враховані", ...unique(items.map((r) => r.status))]}
-        />
-        {tab === 1 && (
+        {controls.map((f) => (
           <Choice
-            title="АЗС"
-            value={pump}
-            change={P}
-            options={unique(items.filter(fuel).map(station))}
+            key={f.title}
+            title={f.title}
+            value={f.value}
+            change={(value) => update({ ...active, [f.title]: value })}
+            options={unique(datasets[tab].flatMap(f.values).filter(Boolean))}
           />
-        )}
+        ))}
       </div>
+      {controls.some((f) => f.value !== (f.defaultValue ?? "")) && (
+        <div>
+          {controls
+            .filter((f) => f.value !== (f.defaultValue ?? ""))
+            .map((f) => (
+              <Chip
+                key={f.title}
+                label={f.title + " · " + (f.value || "Усі")}
+                onDelete={() =>
+                  update({ ...active, [f.title]: f.defaultValue ?? "" })
+                }
+              />
+            ))}
+          <Button onClick={() => update({})}>Скинути фільтри</Button>
+        </div>
+      )}
       <div className="metrics">
         {metrics.map(([k, v]) => (
           <Paper className="card" key={k}>
@@ -385,25 +395,19 @@ export default function Dashboard({ car }: { car: Vehicle }) {
       {tab === 1 && (
         <Paper className="card">
           <h3>Витрата за весь період володіння</h3>
-          <div className="filters">
+          <dl className="filters">
             {["Відстань, км", "Бак, л", "На початку, %", "Наприкінці, %"].map(
-              (l, i) => (
-                <TextField
-                  key={l}
-                  type="number"
-                  label={l}
-                  value={params[i] ?? ""}
-                  onChange={(e) =>
-                    setParams(
-                      params.map((v, j) => (i === j ? e.target.value : v)),
-                    )
-                  }
-                />
+              (label, i) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{drive[i]?.toLocaleString("uk-UA") ?? "—"}</dd>
+                </div>
               ),
             )}
-          </div>
+          </dl>
           <p>
-            {params.every((x) => x.trim() !== "") &&
+            {drive.length === 4 &&
+            drive.every(Number.isFinite) &&
             km > 0 &&
             tank > 0 &&
             [start, end].every((x) => x >= 0 && x <= 100) &&
@@ -413,7 +417,7 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                 " л/100 км · За придбаним пальним: " +
                 format((whole / km) * 100) +
                 " л/100 км"
-              : "Перевірте параметри розрахунку."}
+              : "Недостатньо даних для розрахунку."}
           </p>
         </Paper>
       )}

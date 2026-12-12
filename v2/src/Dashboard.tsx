@@ -48,6 +48,21 @@ const station = (x: Expense) =>
     .replace("УКРНАФТА", "UKRNAFTA");
 const unique = (values: string[]) =>
   [...new Set(values)].sort((a, b) => a.localeCompare(b, "uk"));
+// Keep ISO keys for chronological sorting. Format calendar dates in UTC
+// so a device's time zone cannot shift a payment to the previous day.
+const monthName = new Intl.DateTimeFormat("uk-UA", {
+  month: "short",
+  timeZone: "UTC",
+});
+function displayDate(value: string) {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])(?:-(\d{2}))?$/.exec(value);
+  if (!match) return value || "—";
+  const [, year, month, day] = match;
+  const stamp = new Date(Date.UTC(Number(year), Number(month) - 1, 1));
+  const name = monthName.format(stamp).replace(/\.$/, "");
+  return day ? `${Number(day)} ${name} ${year}` : `${year} ${name}`;
+}
+
 const period = (x: Expense) =>
   /^\d{4}-\d{2}/.test(x.date) ? x.date.slice(0, 7) : "Без точного місяця";
 function group(rows: Expense[], by: (r: Expense) => string, price = false) {
@@ -88,7 +103,7 @@ function Choice({
       <MenuItem value="">Усі</MenuItem>
       {options.map((o) => (
         <MenuItem key={o} value={o}>
-          {o}
+          {title === monthFilter.title ? displayDate(o) : o}
         </MenuItem>
       ))}
     </TextField>
@@ -249,14 +264,20 @@ export default function Dashboard({ car }: { car: Vehicle }) {
     label,
     value: slices.get(label)! / 100,
   }));
-  const prices = group(
-    rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date)),
-    (r) => r.date,
-    true,
-  );
+  // Keep multiple fills on the same day separate so each price has its own station.
+  const prices =
+    tab === 1
+      ? rows
+          .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.paid != null)
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map((r) => ({
+            day: displayDate(r.date),
+            station: station(r),
+            value: r.paid! / r.liters!,
+          }))
+      : [];
   const whole = fills.reduce((s, r) => s + (r.liters ?? 0), 0);
-  const [km, tank, start, end] = drive,
-    used = whole + (tank * (start - end)) / 100;
+  const [km] = drive;
   const metrics =
     tab === 1
       ? [
@@ -372,7 +393,13 @@ export default function Dashboard({ car }: { car: Vehicle }) {
               .map((f) => (
                 <Chip
                   key={f.title}
-                  label={f.title + " · " + (f.value || "Усі")}
+                  label={
+                    f.title +
+                    " · " +
+                    (f.title === monthFilter.title
+                      ? displayDate(f.value)
+                      : f.value || "Усі")
+                  }
                   onDelete={() =>
                     update({ ...active, [f.title]: f.defaultValue ?? "" })
                   }
@@ -402,12 +429,19 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                     grid={{ horizontal: true }}
                     height={250}
                     xAxis={[
-                      { scaleType: "point", data: prices.map((p) => p.label) },
+                      {
+                        scaleType: "point",
+                        data: prices.map((_, index) => index),
+                        valueFormatter: (index: number) =>
+                          prices[index]?.day ?? "",
+                      },
                     ]}
                     series={[
                       {
                         label: "₴/л",
                         data: prices.map((p) => p.value),
+                        valueFormatter: (value, { dataIndex }) =>
+                          `${prices[dataIndex].station} · ${format(value)}`,
                         color: colors[1],
                       },
                     ]}
@@ -428,12 +462,19 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                       width: 62,
                     },
                   ]}
-                  xAxis={[{ scaleType: "band", data: months }]}
+                  xAxis={[
+                    {
+                      scaleType: "band",
+                      data: months,
+                      valueFormatter: displayDate,
+                    },
+                  ]}
                   series={categories.map((label, index) => ({
                     color: colors[index % colors.length],
                     label,
                     stack: "expenses",
-                    valueFormatter: (value) => format(value) + " ₴",
+                    valueFormatter: (value) =>
+                      value ? format(value) + " ₴" : null,
                     data: months.map(
                       (month) =>
                         rows.reduce(
@@ -524,27 +565,16 @@ export default function Dashboard({ car }: { car: Vehicle }) {
           <Paper className="card">
             <h3>Витрата за весь період володіння</h3>
             <dl className="filters">
-              {["Відстань, км", "Бак, л", "На початку, %", "Наприкінці, %"].map(
-                (label, i) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{drive[i]?.toLocaleString("uk-UA") ?? "—"}</dd>
-                  </div>
-                ),
-              )}
+              {["Відстань, км", "Бак, л"].map((label, i) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{drive[i]?.toLocaleString("uk-UA") ?? "—"}</dd>
+                </div>
+              ))}
             </dl>
             <p>
-              {drive.length === 4 &&
-              drive.every(Number.isFinite) &&
-              km > 0 &&
-              tank > 0 &&
-              [start, end].every((x) => x >= 0 && x <= 100) &&
-              used >= 0
-                ? "З урахуванням залишку: " +
-                  format((used / km) * 100) +
-                  " л/100 км · За придбаним пальним: " +
-                  format((whole / km) * 100) +
-                  " л/100 км"
+              {Number.isFinite(km) && km > 0 && whole > 0
+                ? `За придбаним пальним — ${format((whole / km) * 100)} л/100 км`
                 : "Недостатньо даних для розрахунку."}
             </p>
           </Paper>
@@ -609,9 +639,11 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                   <tr>
                     {cells.map((value, i) => (
                       <td key={i} data-label={headers[i]}>
-                        {typeof value === "number"
-                          ? format(value)
-                          : value || "—"}
+                        {i === 0
+                          ? displayDate(r.date)
+                          : typeof value === "number"
+                            ? format(value)
+                            : value || "—"}
                         {tab === 2 &&
                           i === 1 &&
                           (v ? <Details v={v} /> : <small> {r.note}</small>)}

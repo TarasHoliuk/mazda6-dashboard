@@ -223,6 +223,10 @@ th:last-child {
   text-align: right;
   font-weight: 650;
 }
+th,
+th button {
+  white-space: nowrap;
+}
 th {
   background: #e9edf1;
   color: #465564;

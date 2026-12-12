@@ -25,11 +25,11 @@ jobs:
       - name: Check configuration and build
         working-directory: v2
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_URL: https://spzppgzviigpkqvnpbea.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_aEoWeOoOZTI25CGVtx9v4w_P5-sujO3
         run: |
           [[ "$VITE_SUPABASE_URL" == https://* && "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]
-          npm ci
+          npm ci --ignore-scripts
           npm test
           npm run build
       - uses: actions/configure-pages@v5

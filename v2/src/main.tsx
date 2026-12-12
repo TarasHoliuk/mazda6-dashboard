@@ -102,10 +102,10 @@ function App() {
   }
   const car = cars?.find((c) => c.vehicle_id === selected);
   return (
-    <Container maxWidth="xl" sx={{ py: 3 }}>
+    <Container maxWidth="lg" className={user ? "garage" : "welcome"}>
       <header>
         <div>
-          <small>БОРТОВИЙ ЖУРНАЛ</small>
+          <span className="mark" aria-hidden="true" />
           <h1>Автостатистика</h1>
         </div>
         {user && (
@@ -123,8 +123,8 @@ function App() {
       </header>
       {!user ? (
         <Paper component="form" onSubmit={submit} className="login">
-          <Stack spacing={2}>
-            <Typography variant="h5">Вхід до журналу</Typography>
+          <div className="dial" aria-hidden="true"><i/></div><Stack spacing={3}>
+            <Typography component="h2" variant="h3">Бортовий журнал</Typography><p>Витрати, заправки й обслуговування вашого авто.</p>
             {!client ? (
               <Alert severity="info">Очікуємо підключення бази даних.</Alert>
             ) : (
@@ -171,11 +171,11 @@ function App() {
 }
 const theme = createTheme({
   palette: {
-    primary: { main: "#9c422e" },
-    secondary: { main: "#44686b" },
-    background: { default: "#f3f2ed", paper: "#fffefa" },
+    primary: { main: "#bd381f" },
+    secondary: { main: "#16675e" },
+    background: { default: "#f3f5f7", paper: "#ffffff" },
   },
-  shape: { borderRadius: 12 },
+  shape: { borderRadius: 16 },
   typography: { fontFamily: "Inter, system-ui, sans-serif" },
 });
 createRoot(document.getElementById("root")!).render(

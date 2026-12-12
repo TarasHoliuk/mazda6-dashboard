@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import {
   Button,
   Chip,
+  useMediaQuery,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -16,6 +17,16 @@ import { BarChart } from "@mui/x-charts/BarChart";
 import { PieChart } from "@mui/x-charts/PieChart";
 import { LineChart } from "@mui/x-charts/LineChart";
 import type { Expense, Vehicle, Visit } from "./types";
+const colors = [
+  "#ef5739",
+  "#28697a",
+  "#db9a32",
+  "#6861bd",
+  "#308967",
+  "#ac557b",
+  "#788797",
+  "#434c5c",
+];
 const format = (x: number | null | undefined) =>
   x == null
     ? "—"
@@ -90,11 +101,15 @@ function Bars({
   points: { label: string; value: number }[];
   label: string;
 }) {
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   return points.length ? (
     <BarChart
       height={250}
+      skipAnimation={reduced}
+      grid={{ horizontal: true }}
+      borderRadius={4}
       xAxis={[{ scaleType: "band", data: points.map((p) => p.label) }]}
-      series={[{ label, data: points.map((p) => p.value), color: "#a24c38" }]}
+      series={[{ label, data: points.map((p) => p.value), color: colors[0] }]}
     />
   ) : (
     <p>Немає даних</p>
@@ -149,6 +164,7 @@ export default function Dashboard({ car }: { car: Vehicle }) {
   const items = car.ledger.items
     .filter((r) => paid(r) || r.status === "На звірку")
     .map((r) => (paid(r) ? { ...r, status: "Підтверджено" } : r));
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [tab, setTab] = useState(0);
   const [selections, setSelections] = useState<Record<string, string>[]>([
     {},
@@ -321,223 +337,305 @@ export default function Dashboard({ car }: { car: Vehicle }) {
   });
   return (
     <>
-      <h2>{car.vehicle_name}</h2>
-      <Tabs
-        value={tab}
-        onChange={(_, n) => {
-          setTab(n);
-          order([0, -1]);
-        }}
-        variant="scrollable"
-        aria-label="Розділи журналу"
-      >
-        {["Витрати", "Пальне", "ТО"].map((t) => (
-          <Tab label={t} key={t} />
-        ))}
-      </Tabs>
-      <div className="filters">
-        {controls.map((f) => (
-          <Choice
-            key={f.title}
-            title={f.title}
-            value={f.value}
-            change={(value) => update({ ...active, [f.title]: value })}
-            options={unique(datasets[tab].flatMap(f.values).filter(Boolean))}
-          />
-        ))}
+      <div className="vehicle">
+        <h2>{car.vehicle_name}</h2>
+        <Tabs
+          value={tab}
+          onChange={(_, n) => {
+            setTab(n);
+            order([0, -1]);
+          }}
+          variant="scrollable"
+          aria-label="Розділи журналу"
+        >
+          {["Витрати", "Пальне", "ТО"].map((t) => (
+            <Tab label={t} key={t} />
+          ))}
+        </Tabs>
       </div>
-      {controls.some((f) => f.value !== (f.defaultValue ?? "")) && (
-        <div>
-          {controls
-            .filter((f) => f.value !== (f.defaultValue ?? ""))
-            .map((f) => (
-              <Chip
-                key={f.title}
-                label={f.title + " · " + (f.value || "Усі")}
-                onDelete={() =>
-                  update({ ...active, [f.title]: f.defaultValue ?? "" })
-                }
-              />
-            ))}
-          <Button onClick={() => update({})}>Скинути фільтри</Button>
+      <section key={tab} className="panel">
+        <div className="filters">
+          {controls.map((f) => (
+            <Choice
+              key={f.title}
+              title={f.title}
+              value={f.value}
+              change={(value) => update({ ...active, [f.title]: value })}
+              options={unique(datasets[tab].flatMap(f.values).filter(Boolean))}
+            />
+          ))}
         </div>
-      )}
-      <div className="metrics">
-        {metrics.map(([k, v]) => (
-          <Paper className="card" key={k}>
-            <small>{k}</small>
-            <div className="metric">{v}</div>
-          </Paper>
-        ))}
-      </div>
-      {tab < 2 && (
-        <div className="charts">
-          <Paper className="card">
-            <h3>{tab ? "Ціна за датою" : "Витрати за місяцями"}</h3>
-            {tab ? (
-              prices.length ? (
-                <LineChart
-                  height={250}
-                  xAxis={[
-                    { scaleType: "point", data: prices.map((p) => p.label) },
+        {controls.some((f) => f.value !== (f.defaultValue ?? "")) && (
+          <div>
+            {controls
+              .filter((f) => f.value !== (f.defaultValue ?? ""))
+              .map((f) => (
+                <Chip
+                  key={f.title}
+                  label={f.title + " · " + (f.value || "Усі")}
+                  onDelete={() =>
+                    update({ ...active, [f.title]: f.defaultValue ?? "" })
+                  }
+                />
+              ))}
+            <Button onClick={() => update({})}>Скинути фільтри</Button>
+          </div>
+        )}
+        <div className="metrics">
+          {metrics.map(([k, v]) => (
+            <Paper className="card" key={k}>
+              <small>{k}</small>
+              <div className="metric" key={v}>
+                {v}
+              </div>
+            </Paper>
+          ))}
+        </div>
+        {tab < 2 && (
+          <div className="charts">
+            <Paper className="card">
+              <h3>{tab ? "Ціна за датою" : "Витрати за місяцями"}</h3>
+              {tab ? (
+                prices.length ? (
+                  <LineChart
+                    skipAnimation={reduced}
+                    grid={{ horizontal: true }}
+                    height={250}
+                    xAxis={[
+                      { scaleType: "point", data: prices.map((p) => p.label) },
+                    ]}
+                    series={[
+                      {
+                        label: "₴/л",
+                        data: prices.map((p) => p.value),
+                        color: colors[1],
+                      },
+                    ]}
+                  />
+                ) : (
+                  <p>Немає датованих заправок</p>
+                )
+              ) : months.length ? (
+                <BarChart
+                  height={285}
+                  skipAnimation={reduced}
+                  grid={{ horizontal: true }}
+                  hideLegend
+                  borderRadius={4}
+                  yAxis={[
+                    {
+                      valueFormatter: (n: number) => n.toLocaleString("uk-UA"),
+                      width: 62,
+                    },
                   ]}
+                  xAxis={[{ scaleType: "band", data: months }]}
+                  series={categories.map((label, index) => ({
+                    color: colors[index % colors.length],
+                    label,
+                    stack: "expenses",
+                    valueFormatter: (value) => format(value) + " ₴",
+                    data: months.map(
+                      (month) =>
+                        rows.reduce(
+                          (sum, row) =>
+                            period(row) === month && category(row) === label
+                              ? sum + Math.round((row.paid ?? 0) * 100)
+                              : sum,
+                          0,
+                        ) / 100,
+                    ),
+                  }))}
+                />
+              ) : (
+                <p>Немає даних</p>
+              )}
+            </Paper>
+            <Paper className="card">
+              <h3>
+                {tab
+                  ? "Середня ціна за АЗС"
+                  : byTag
+                    ? "Витрати за тегами"
+                    : "Структура витрат"}
+              </h3>
+              {byTag && rows.some((r) => r.tags.length > 1) && (
+                <small>
+                  Суму кожної витрати поділено порівну між її тегами.
+                </small>
+              )}
+              {tab ? (
+                <Bars points={group(rows, station, true)} label="₴/л" />
+              ) : cats.some((x) => x.value > 0) ? (
+                <PieChart
+                  hideLegend
+                  skipAnimation={reduced}
+                  height={194}
                   series={[
                     {
-                      label: "₴/л",
-                      data: prices.map((p) => p.value),
-                      color: "#44686b",
+                      innerRadius: 61,
+                      paddingAngle: 2,
+                      cornerRadius: 4,
+                      highlightScope: { fade: "global", highlight: "item" },
+                      valueFormatter: (item) => format(item.value) + " ₴",
+                      data: cats
+                        .filter((x) => x.value > 0)
+                        .map((x, id) => ({
+                          ...x,
+                          id,
+                          color:
+                            colors[
+                              (byTag ? id : categories.indexOf(x.label)) %
+                                colors.length
+                            ],
+                        })),
                     },
                   ]}
                 />
               ) : (
-                <p>Немає датованих заправок</p>
-              )
-            ) : months.length ? (
-              <BarChart
-                height={340}
-                xAxis={[{ scaleType: "band", data: months }]}
-                series={categories.map((label) => ({
-                  label,
-                  stack: "expenses",
-                  valueFormatter: (value) => format(value) + " ₴",
-                  data: months.map(
-                    (month) =>
-                      rows.reduce(
-                        (sum, row) =>
-                          period(row) === month && category(row) === label
-                            ? sum + Math.round((row.paid ?? 0) * 100)
-                            : sum,
-                        0,
-                      ) / 100,
-                  ),
-                }))}
-              />
-            ) : (
-              <p>Немає даних</p>
-            )}
-          </Paper>
-          <Paper className="card">
-            <h3>
-              {tab
-                ? "Середня ціна за АЗС"
-                : byTag
-                  ? "Витрати за тегами"
-                  : "Структура витрат"}
-            </h3>
-            {byTag && rows.some((r) => r.tags.length > 1) && (
-              <small>Суму кожної витрати поділено порівну між її тегами.</small>
-            )}
-            {tab ? (
-              <Bars points={group(rows, station, true)} label="₴/л" />
-            ) : cats.some((x) => x.value > 0) ? (
-              <PieChart
-                height={250}
-                series={[
-                  {
-                    innerRadius: 45,
-                    valueFormatter: (item) => format(item.value) + " ₴",
-                    data: cats
-                      .filter((x) => x.value > 0)
-                      .map((x, id) => ({ ...x, id })),
-                  },
-                ]}
-              />
-            ) : (
-              <p>Немає даних</p>
-            )}
-          </Paper>
-        </div>
-      )}
-      {tab === 1 && (
-        <Paper className="card">
-          <h3>Витрата за весь період володіння</h3>
-          <dl className="filters">
-            {["Відстань, км", "Бак, л", "На початку, %", "Наприкінці, %"].map(
-              (label, i) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{drive[i]?.toLocaleString("uk-UA") ?? "—"}</dd>
+                <p>Немає даних</p>
+              )}
+              {tab === 0 && (
+                <div className="legend">
+                  {cats
+                    .filter((x) => x.value > 0)
+                    .map((x, id) => (
+                      <div key={x.label}>
+                        <span>
+                          <i
+                            style={{
+                              background:
+                                colors[
+                                  (byTag ? id : categories.indexOf(x.label)) %
+                                    colors.length
+                                ],
+                            }}
+                          />
+                          {x.label}
+                        </span>
+                        <b>{format(x.value)} ₴</b>
+                      </div>
+                    ))}
                 </div>
-              ),
-            )}
-          </dl>
-          <p>
-            {drive.length === 4 &&
-            drive.every(Number.isFinite) &&
-            km > 0 &&
-            tank > 0 &&
-            [start, end].every((x) => x >= 0 && x <= 100) &&
-            used >= 0
-              ? "З урахуванням залишку: " +
-                format((used / km) * 100) +
-                " л/100 км · За придбаним пальним: " +
-                format((whole / km) * 100) +
-                " л/100 км"
-              : "Недостатньо даних для розрахунку."}
-          </p>
-        </Paper>
-      )}
-      <h3>{["Операції", "Історія заправок", "Історія обслуговування"][tab]}</h3>
-      <Paper className="scroll" tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              {headers.map((h, i) => (
-                <th
-                  key={h}
-                  scope="col"
-                  aria-sort={
-                    sort[0] === i
-                      ? sort[1] === 1
-                        ? "ascending"
-                        : "descending"
-                      : undefined
-                  }
-                >
-                  {tab === 2 && i === 6 ? (
-                    h
-                  ) : (
-                    <button
-                      onClick={() => order([i, sort[0] === i ? -sort[1] : 1])}
-                    >
-                      {h}
-                      {sort[0] === i ? (sort[1] === 1 ? " ↑" : " ↓") : ""}
-                    </button>
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {mapped.map(({ r, v, cells }) => (
-              <Fragment key={r.id}>
-                <tr>
-                  {cells.map((value, i) => (
-                    <td key={i}>
-                      {typeof value === "number" ? format(value) : value || "—"}
-                      {tab === 2 &&
-                        i === 1 &&
-                        (v ? <Details v={v} /> : <small> {r.note}</small>)}
-                    </td>
-                  ))}
-                  {tab === 2 && (
-                    <td>
-                      {v ? (
-                        <Button onClick={() => open(v)}>Коментар</Button>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  )}
-                </tr>
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-        {!rows.length && (
-          <p className="empty">За цими фільтрами записів немає.</p>
+              )}
+            </Paper>
+          </div>
         )}
-      </Paper>
+        {tab === 1 && (
+          <Paper className="card">
+            <h3>Витрата за весь період володіння</h3>
+            <dl className="filters">
+              {["Відстань, км", "Бак, л", "На початку, %", "Наприкінці, %"].map(
+                (label, i) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{drive[i]?.toLocaleString("uk-UA") ?? "—"}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
+            <p>
+              {drive.length === 4 &&
+              drive.every(Number.isFinite) &&
+              km > 0 &&
+              tank > 0 &&
+              [start, end].every((x) => x >= 0 && x <= 100) &&
+              used >= 0
+                ? "З урахуванням залишку: " +
+                  format((used / km) * 100) +
+                  " л/100 км · За придбаним пальним: " +
+                  format((whole / km) * 100) +
+                  " л/100 км"
+                : "Недостатньо даних для розрахунку."}
+            </p>
+          </Paper>
+        )}
+        <h3>
+          {["Операції", "Історія заправок", "Історія обслуговування"][tab]}
+        </h3>
+        <div className="mobile-sort">
+          <label>
+            Сортувати за{" "}
+            <select
+              value={sort[0]}
+              onChange={(event) => order([Number(event.target.value), sort[1]])}
+            >
+              {headers.map(
+                (h, i) =>
+                  h !== "Коментар" && (
+                    <option key={h} value={i}>
+                      {h}
+                    </option>
+                  ),
+              )}
+            </select>
+          </label>
+          <Button onClick={() => order([sort[0], -sort[1]])}>
+            {sort[1] === 1 ? "За зростанням ↑" : "За спаданням ↓"}
+          </Button>
+        </div>
+        <Paper className="scroll" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                {headers.map((h, i) => (
+                  <th
+                    key={h}
+                    scope="col"
+                    aria-sort={
+                      sort[0] === i
+                        ? sort[1] === 1
+                          ? "ascending"
+                          : "descending"
+                        : undefined
+                    }
+                  >
+                    {tab === 2 && i === 6 ? (
+                      h
+                    ) : (
+                      <button
+                        onClick={() => order([i, sort[0] === i ? -sort[1] : 1])}
+                      >
+                        {h}
+                        {sort[0] === i ? (sort[1] === 1 ? " ↑" : " ↓") : ""}
+                      </button>
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {mapped.map(({ r, v, cells }) => (
+                <Fragment key={r.id}>
+                  <tr>
+                    {cells.map((value, i) => (
+                      <td key={i} data-label={headers[i]}>
+                        {typeof value === "number"
+                          ? format(value)
+                          : value || "—"}
+                        {tab === 2 &&
+                          i === 1 &&
+                          (v ? <Details v={v} /> : <small> {r.note}</small>)}
+                      </td>
+                    ))}
+                    {tab === 2 && (
+                      <td data-label="Коментар">
+                        {v ? (
+                          <Button onClick={() => open(v)}>Коментар</Button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+          {!rows.length && (
+            <p className="empty">За цими фільтрами записів немає.</p>
+          )}
+        </Paper>
+      </section>
       <Dialog
         open={!!comment}
         onClose={() => open(null)}

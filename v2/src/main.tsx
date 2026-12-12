@@ -8,7 +8,6 @@ import {
   CssBaseline,
   Paper,
   Stack,
-  TextField,
   ThemeProvider,
   Typography,
   createTheme,
@@ -22,14 +21,16 @@ const url = import.meta.env.VITE_SUPABASE_URL,
 const client =
   url && /^sb_publishable_/.test(key || "")
     ? createClient(url, key, {
-        auth: { persistSession: false, detectSessionInUrl: false },
+        auth: {
+          flowType: "pkce",
+          persistSession: true,
+          storage: window.sessionStorage,
+          detectSessionInUrl: false,
+        },
       })
     : null;
 function App() {
   const [session, setSession] = useState<Session | null>(null),
-    [email, setEmail] = useState(""),
-    [code, setCode] = useState(""),
-    [sent, setSent] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [cars, setCars] = useState<Vehicle[] | null>(null),
@@ -41,11 +42,27 @@ function App() {
     );
     return () => sub?.data.subscription.unsubscribe();
   }, []);
+  useEffect(() => {
+    const callback = new URL(window.location.href);
+    const code = callback.searchParams.get("code");
+    const denied = callback.searchParams.has("error") || new URLSearchParams(callback.hash.slice(1)).has("error");
+    if (!code && !denied) return;
+    window.history.replaceState(null, "", callback.pathname);
+    if (!client || denied || !code) {
+      setError("GitHub не підтвердив вхід. Спробуйте ще раз.");
+      return;
+    }
+    setBusy(true);
+    client.auth.exchangeCodeForSession(code).then(({ error }) => {
+      if (error) setError("Не вдалося завершити вхід. Почніть вхід знову в цій вкладці.");
+    }).catch(() => setError("Не вдалося зв’язатися із сервером входу."))
+      .finally(() => setBusy(false));
+  }, []);
   const user = session?.user.id;
   useEffect(() => {
     let active = true;
     setCars(null);
-    setError("");
+    if (user) setError("");
     setSelected("");
     if (user && client)
       client
@@ -72,25 +89,13 @@ function App() {
     setBusy(true);
     setError("");
     try {
-      const result = sent
-        ? await client.auth.verifyOtp({
-            email: email.trim(),
-            token: code.trim(),
-            type: "email",
-          })
-        : await client.auth.signInWithOtp({
-            email: email.trim(),
-            options: { shouldCreateUser: false },
-          });
-      if (result.error) throw result.error;
-      setSent(true);
-      setCode("");
+      const {error} = await client.auth.signInWithOAuth({
+        provider: "github",
+        options: {redirectTo: new URL("./", window.location.href).href},
+      });
+      if (error) throw error;
     } catch {
-      setError(
-        sent
-          ? "Код недійсний або прострочений."
-          : "Не вдалося надіслати код. Перевірте адресу та спробуйте ще раз.",
-      );
+      setError("Не вдалося розпочати вхід через GitHub.");
     } finally {
       setBusy(false);
     }
@@ -109,8 +114,7 @@ function App() {
               await client?.auth.signOut({ scope: "local" });
               setSession(null);
               setCars(null);
-              setSent(false);
-              setCode("");
+              setError("");
             }}
           >
             Вийти
@@ -124,38 +128,9 @@ function App() {
             {!client ? (
               <Alert severity="info">Очікуємо підключення бази даних.</Alert>
             ) : (
-              <>
-                <TextField
-                  required
-                  type="email"
-                  label="Електронна пошта"
-                  value={email}
-                  disabled={sent}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-                {sent && (
-                  <TextField
-                    required
-                    label="Код із листа"
-                    autoComplete="one-time-code"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                  />
-                )}
-                <Button variant="contained" disabled={busy} type="submit">
-                  {sent ? "Увійти" : "Отримати код"}
-                </Button>
-                {sent && (
-                  <Button
-                    onClick={() => {
-                      setSent(false);
-                      setCode("");
-                    }}
-                  >
-                    Запросити новий код
-                  </Button>
-                )}
-              </>
+              <Button variant="contained" disabled={busy} type="submit">
+                Увійти через GitHub
+              </Button>
             )}
             {error && <Alert severity="error">{error}</Alert>}
           </Stack>

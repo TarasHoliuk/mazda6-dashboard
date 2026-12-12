@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 300" fill="none">
+  <title>Світанок на гірській дорозі</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#17655e"/><stop offset=".42" stop-color="#7fb99c"/><stop offset=".73" stop-color="#ffe9a5"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#0c433a"/><stop offset=".19" stop-color="#0c433a" stop-opacity="0"/>
+      <stop offset=".81" stop-color="#0c433a" stop-opacity="0"/><stop offset="1" stop-color="#0c433a"/>
+    </linearGradient>
+    <path id="tree" d="m0 0-8 23h4l-9 18h6l-9 20h32L7 41h6L4 23h4Z" fill="#0c433a"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h740v300H0z"/>
+  <circle cx="384" cy="119" r="69" fill="#ffdd96"/>
+  <circle cx="384" cy="119" r="81" stroke="#fff7cb" opacity=".3"/>
+  <path d="M260 37h62m-78 0h7m180 26h100m-65-10h32m-280 41h120m-45-9h13" stroke="#f8ffdf" stroke-width="2" opacity=".44"/>
+  <path fill="#448875" d="m0 143 151-32 53 3 60-39 67 57 21-13 58 39 96-71 30 20 61-40 143 89v144H0z"/>
+  <path fill="#7fb599" d="m264 75 62 53-30-6-12-19-7 10-23 14 17-31-28-5zm242 12-11 35-16 1-48 42-14-11z"/>
+  <path fill="#216755" d="m0 36 151 47 182 88 75-4 69-31 57-3 102-68 104 24v211H0z"/>
+  <path fill="#155447" d="m0 85 130 23 156 66 92 7 151-25 98-44 113 10v178H0z"/>
+  <path fill="#88b880" d="m42 203 275-21 89 2 80-7 208 47-11 76H0z"/>
+  <path fill="#0c433a" d="m0 70 242 118 124 7-43 9-71 3-78 44-2 49H0zm740 32L500 190l-73 20 84 19 37 71h192z"/>
+  <g>
+    <use href="#tree" transform="translate(157 39) scale(2.5)"/><use href="#tree" x="189" y="129"/>
+    <use href="#tree" transform="translate(216 96) scale(1.6)"/><use href="#tree" x="246" y="137"/>
+    <use href="#tree" transform="translate(263 148) scale(.8)"/><use href="#tree" x="484" y="151"/>
+    <use href="#tree" transform="translate(508 107) scale(1.6)"/><use href="#tree" transform="translate(544 132) scale(1.2)"/>
+    <use href="#tree" transform="translate(572 33) scale(2.4)"/><use href="#tree" transform="translate(614 0) scale(3)"/>
+  </g>
+  <path d="M373 182c-66 20 131 20 49 38S219 243 161 300h265c-4-49 67-63 48-81s-131-23-94-37Z" fill="#143e39"/>
+  <path d="M373 182c-66 20 131 20 49 38S219 243 161 300M380 182c-37 14 75 19 94 37s-52 32-48 81" stroke="#f5e9b0" stroke-width="2"/>
+  <path fill="#ffdb8f" d="m371 194 24 4h5l-25-4zm41 6 19 5h5l-18-5zm34 10q16 7-1 12l7 1q22-7 1-12zm-23 17-56 13 15 1 52-13zm-84 22q-50 15-80 51h46q9-24 51-49z"/>
+  <path fill="#0c433a" d="M0 217q140-5 290 16l-157 67H0zm740 0-261 45-44 38h305z"/>
+  <path fill="url(#mist)" d="M0 0h740v300H0z"/>
+</svg>

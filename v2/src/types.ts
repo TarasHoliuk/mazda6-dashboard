@@ -1,5 +1,12 @@
 export interface Expense {
   id: string;
+  kind: "expense" | "fuel" | "parts" | "visit" | "service";
+  version: number;
+  comments: string[];
+  parts: Visit["parts"];
+  station: string;
+  odometer_km: number | null;
+  visit?: Visit | null;
   date: string;
   category: string;
   title: string;

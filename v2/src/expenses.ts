@@ -1,19 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Expense } from "./types";
 
-type Fields = Omit<Expense, "id">;
-type Write =
-  | { id: string; changes: Pick<Fields, "date" | "title" | "category" | "paid"> & Partial<Fields>; expected?: never }
-  | { id: string; changes: Partial<Fields>; expected: Expense };
-
-// Use crypto.randomUUID() once per new event and retain it on retries.
-export async function saveExpense(client: SupabaseClient, vehicle: string, write: Write): Promise<Expense> {
-  const { data, error } = await client.rpc("save_expense", {
-    p_vehicle: vehicle,
-    p_id: write.id,
-    p_changes: write.changes,
-    p_expected: write.expected ?? null,
-  });
-  if (error) throw error;
-  return data as Expense;
+export function persistEvent(client: SupabaseClient, vehicle: string, event: Expense, remove: boolean) {
+  const args = { p_vehicle: vehicle, p_version: event.version };
+  return remove
+    ? client.rpc("delete_event", { ...args, p_id: event.id })
+    : client.rpc("write_event", { ...args, p_event: event });
 }

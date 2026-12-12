@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { persistEvent } from "./expenses";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient, type Session } from "@supabase/supabase-js";
 import {
@@ -6,20 +7,36 @@ import {
   Button,
   Container,
   CssBaseline,
-  Paper,
-  Stack,
   ThemeProvider,
-  Typography,
   createTheme,
 } from "@mui/material";
 import Dashboard from "./Dashboard";
-import type { Vehicle } from "./types";
+import {
+  Login,
+  Profile,
+  Onboarding,
+  providers,
+  type Provider,
+  type AuthSettings,
+  type VehicleInput,
+} from "./Account";
+import type { Expense, Vehicle } from "./types";
 import "./style.css";
 
-const url = import.meta.env.VITE_SUPABASE_URL,
-  key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const page = new URL(window.location.href);
+const code = page.searchParams.get("code");
+const denied =
+  page.searchParams.has("error") ||
+  new URLSearchParams(page.hash.slice(1)).has("error");
+const demo =
+  import.meta.env.DEV &&
+  page.searchParams.get("demo") === "1" &&
+  !code &&
+  !denied;
 const client =
-  url && /^sb_publishable_/.test(key || "")
+  !demo && url && /^sb_publishable_/.test(key || "")
     ? createClient(url, key, {
         auth: {
           flowType: "pkce",
@@ -29,129 +46,335 @@ const client =
         },
       })
     : null;
+const linkOwner = "log-link-owner";
+const linkProvider = "log-link-provider";
+function clearLink() {
+  sessionStorage.removeItem(linkOwner);
+  sessionStorage.removeItem(linkProvider);
+}
+function dbError(code: string) {
+  if (code === "PT409" || code === "40001" || code === "23505")
+    return "Запис уже змінився. Оновіть сторінку й перевірте дані.";
+  if (code === "42501" || code === "PGRST301")
+    return "Немає доступу. Увійдіть у профіль повторно.";
+  if (code.startsWith("22") || code === "23514")
+    return "Перевірте поля, дату й суми запису.";
+  return "Не вдалося зберегти зміни. Перевірте з’єднання й оновіть сторінку.";
+}
 function App() {
-  const [session, setSession] = useState<Session | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const [cars, setCars] = useState<Vehicle[] | null>(null),
-    [selected, setSelected] = useState(""),
-    [retry, setRetry] = useState(0);
+  const [session, setSession] = useState<Session | null>(null);
+  const [checking, setChecking] = useState(!!client);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [settings, setSettings] = useState<AuthSettings | null>(null);
+  const [profile, setProfile] = useState(location.hash === "#profile");
   useEffect(() => {
-    const sub = client?.auth.onAuthStateChange((_event, next) =>
-      setSession(next),
-    );
-    return () => sub?.data.subscription.unsubscribe();
+    const navigate = () => setProfile(location.hash === "#profile");
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
   }, []);
   useEffect(() => {
-    const callback = new URL(window.location.href);
-    const code = callback.searchParams.get("code");
-    const denied = callback.searchParams.has("error") || new URLSearchParams(callback.hash.slice(1)).has("error");
-    if (!code && !denied) return;
-    window.history.replaceState(null, "", callback.pathname);
-    if (!client || denied || !code) {
-      setError("GitHub не підтвердив вхід. Спробуйте ще раз.");
-      return;
+    if (!client) return;
+    const auth = client.auth;
+    const sub = auth.onAuthStateChange((_event, next) => setSession(next));
+    const abort = new AbortController();
+    fetch(new URL("/auth/v1/settings", url), {
+      headers: { apikey: key },
+      signal: abort.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setSettings)
+      .catch(() => setSettings(null));
+    async function init() {
+      const expected = sessionStorage.getItem(linkOwner);
+      const provider = sessionStorage.getItem(linkProvider);
+      clearLink();
+      if (code || denied) history.replaceState(null, "", page.pathname);
+      if (expected && (code || denied)) {
+        location.hash = "profile";
+        setProfile(true);
+      }
+      if (denied) throw new Error();
+      if (code) {
+        const { data, error } = await auth.exchangeCodeForSession(code);
+        if (error || !data.session) throw new Error();
+        if (expected && expected !== data.session.user.id) {
+          await auth.signOut({ scope: "local" });
+          throw new Error();
+        }
+        setSession(data.session);
+        if (
+          expected &&
+          !data.session.user.identities?.some((i) => i.provider === provider)
+        )
+          throw new Error();
+      } else {
+        const { data, error } = await auth.getSession();
+        if (error) throw error;
+        setSession(data.session);
+      }
     }
-    setBusy(true);
-    client.auth.exchangeCodeForSession(code).then(({ error }) => {
-      if (error) setError("Не вдалося завершити вхід. Почніть вхід знову в цій вкладці.");
-    }).catch(() => setError("Не вдалося зв’язатися із сервером входу."))
-      .finally(() => setBusy(false));
-  }, []);
-  const user = session?.user.id;
-  useEffect(() => {
-    let active = true;
-    setCars(null);
-    if (user) setError("");
-    setSelected("");
-    if (user && client)
-      client
-        .from("auto_ledgers")
-        .select("vehicle_id,vehicle_name,ledger")
-        .order("vehicle_name")
-        .then(({ data, error }) => {
-          if (!active) return;
-          if (error) {
-            setError("Не вдалося завантажити автомобілі.");
-            return;
-          }
-          const rows = (data || []) as Vehicle[];
-          setCars(rows);
-          setSelected(rows[0]?.vehicle_id || "");
-        });
+    init()
+      .catch(() =>
+        setMessage(
+          "Не вдалося підтвердити акаунт. Перевірте спосіб входу й повторіть спробу в цій вкладці.",
+        ),
+      )
+      .finally(() => setChecking(false));
     return () => {
-      active = false;
+      sub.data.subscription.unsubscribe();
+      abort.abort();
     };
-  }, [user, retry]);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  }, []);
+  async function authorize(provider: Provider) {
     if (!client || busy) return;
     setBusy(true);
-    setError("");
+    setMessage("");
+    clearLink();
     try {
-      const {error} = await client.auth.signInWithOAuth({
-        provider: "github",
-        options: {redirectTo: new URL("./", window.location.href).href},
-      });
-      if (error) throw error;
+      const credentials = {
+        provider,
+        options: { redirectTo: new URL("./", location.href).href },
+      };
+      if (session) {
+        sessionStorage.setItem(linkOwner, session.user.id);
+        sessionStorage.setItem(linkProvider, provider);
+      }
+      const { error } = session
+        ? await client.auth.linkIdentity(credentials)
+        : await client.auth.signInWithOAuth(credentials);
+      if (error) {
+        clearLink();
+        setMessage(
+          error.code === "manual_linking_disabled"
+            ? "Прив’язка способів входу вимкнена в налаштуваннях сервера."
+            : error.code === "identity_already_exists"
+              ? "Цей акаунт уже належить іншому профілю."
+              : `Не вдалося під’єднати ${providers[provider]}.`,
+        );
+      }
     } catch {
-      setError("Не вдалося розпочати вхід через GitHub.");
+      clearLink();
+      setMessage("Помилка підключення. Перевірте з’єднання.");
     } finally {
       setBusy(false);
     }
   }
-  const car = cars?.find((c) => c.vehicle_id === selected);
-  return (
-    <Container maxWidth="lg" className={user ? "garage" : "welcome"}>
+  async function logout() {
+    if (demo) {
+      location.replace(page.pathname);
+      return;
+    }
+    if (!client || busy) return;
+    setBusy(true);
+    try {
+      const { error } = await client.auth.signOut({ scope: "local" });
+      if (error) throw error;
+      setSession(null);
+      setMessage("");
+      clearLink();
+      history.replaceState(null, "", page.pathname);
+      setProfile(false);
+    } catch {
+      setMessage(
+        "Не вдалося завершити сеанс. Перевірте з’єднання й спробуйте ще раз.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const account = demo ? "local-demo" : session?.user.id;
+  const authProps = { settings, busy, authorize };
+  if (checking) return <p role="status">Перевіряємо сеанс…</p>;
+  const alert = message && (
+    <Alert severity="error" onClose={() => setMessage("")}>
+      {message}
+    </Alert>
+  );
+  return account ? (
+    <Garage
+      key={account}
+      profile={profile}
+      panel={
+        <Profile
+          user={session?.user ?? null}
+          demo={demo}
+          {...authProps}
+          logout={logout}
+        />
+      }
+      alert={alert}
+    />
+  ) : (
+    <Container maxWidth="lg" className="welcome">
       <header>
-        <div>
-          <span className="mark" aria-hidden="true" />
-          <h1>Автостатистика</h1>
-        </div>
-        {user && (
-          <Button
-            onClick={async () => {
-              await client?.auth.signOut({ scope: "local" });
-              setSession(null);
-              setCars(null);
-              setError("");
-            }}
-          >
-            Вийти
-          </Button>
-        )}
+        <Brand />
       </header>
-      {!user ? (
-        <Paper component="form" onSubmit={submit} className="login">
-          <div className="dial" aria-hidden="true"><i/></div><Stack spacing={3}>
-            <Typography component="h2" variant="h3">Бортовий журнал</Typography><p>Витрати, заправки й обслуговування вашого авто.</p>
-            {!client ? (
-              <Alert severity="info">Очікуємо підключення бази даних.</Alert>
-            ) : (
-              <Button variant="contained" disabled={busy} type="submit">
-                Увійти через GitHub
+      {alert}
+      <Login {...authProps} configured={!!client} />
+    </Container>
+  );
+}
+
+function Brand() {
+  return (
+    <div className="brand">
+      <span className="mark" aria-hidden="true" />
+      <h1>Пробіг</h1>
+    </div>
+  );
+}
+function Garage({
+  profile,
+  panel,
+  alert,
+}: {
+  profile: boolean;
+  panel: React.ReactNode;
+  alert: React.ReactNode;
+}) {
+  const [cars, setCars] = useState<Vehicle[] | null>(null);
+  const [selected, select] = useState("");
+  const [error, setError] = useState("");
+  const [add, setAdd] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const request = useRef(0);
+  const car = cars?.find((v) => v.vehicle_id === selected) ?? cars?.[0];
+  useEffect(() => {
+    setAdd(0);
+  }, [profile, car?.vehicle_id]);
+  async function load(afterWrite = false) {
+    const seq = ++request.current;
+    setError("");
+    try {
+      if (import.meta.env.DEV && demo) {
+        const { default: sample } = await import("./demo");
+        if (seq === request.current) setCars([sample]);
+        return;
+      }
+      if (!client) throw new Error();
+      const { data, error } = await client
+        .from("auto_ledgers")
+        .select("vehicle_id,vehicle_name,ledger")
+        .order("vehicle_name");
+      if (error || !data) throw new Error();
+      if (seq === request.current) setCars(data as Vehicle[]);
+    } catch {
+      if (seq === request.current)
+        setError(
+          afterWrite
+            ? "Зміни збережено, але не вдалося оновити журнал."
+            : "Не вдалося завантажити журнал.",
+        );
+    }
+  }
+  useEffect(() => {
+    void load();
+    return () => {
+      request.current++;
+    };
+  }, []);
+  async function create(args: VehicleInput) {
+    if (!client) throw new Error();
+    const { data, error } = await client.rpc("create_vehicle", args);
+    if (error) throw error;
+    select(data);
+    await load(true);
+  }
+  async function mutate(event: Expense, remove = false) {
+    if (!car || saving)
+      throw new Error("Зачекайте на завершення попередньої дії.");
+    setSaving(true);
+    try {
+      if (import.meta.env.DEV && demo) {
+        const items = car.ledger.items.filter((x) => x.id !== event.id);
+        const services = car.ledger.services.filter(
+          (x) => x.expense_id !== event.id,
+        );
+        if (!remove) {
+          const { visit, ...item } = event;
+          items.push({ ...item, version: event.version + 1 });
+          if (visit) services.push({ ...visit, comments: event.comments });
+        }
+        setCars([{ ...car, ledger: { ...car.ledger, items, services } }]);
+        return;
+      }
+      if (!client) throw new Error("Сеанс завершено.");
+      const { error } = await persistEvent(client, car.vehicle_id, event, remove);
+      if (error) throw new Error(dbError(error.code || ""));
+      await load(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Container maxWidth="lg" className="garage">
+      <header>
+        <Brand />
+        <div className="actions">
+          {profile ? (
+            <Button className="to-log" href="#">
+              До журналу
+            </Button>
+          ) : (
+            <>
+              {car && !error && (
+                <Button
+                  variant="contained"
+                  className="add-event"
+                  onClick={() => setAdd((n) => n + 1)}
+                  disabled={saving}
+                >
+                  Додати запис
+                </Button>
+              )}
+              <Button
+                className="profile"
+                href="#profile"
+                aria-label="Профіль"
+                disabled={saving}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21v-1a8 6 0 0 1 16 0v1" />
+                </svg>
+                <span>Профіль</span>
               </Button>
-            )}
-            {error && <Alert severity="error">{error}</Alert>}
-          </Stack>
-        </Paper>
+            </>
+          )}
+        </div>
+      </header>
+      {alert}
+      {profile ? (
+        panel
       ) : error ? (
         <Alert
           severity="error"
-          action={
-            <Button onClick={() => setRetry(retry + 1)}>Повторити</Button>
-          }
+          action={<Button onClick={() => load()}>Повторити</Button>}
         >
           {error}
         </Alert>
-      ) : car ? (
+      ) : !cars ? (
+        <p role="status">Завантаження журналу…</p>
+      ) : !car ? (
+        <Onboarding create={create} />
+      ) : (
         <>
-          {cars && cars.length > 1 && (
+          {cars.length > 1 && (
             <label>
               Автомобіль{" "}
               <select
-                value={selected}
-                onChange={(e) => setSelected(e.target.value)}
+                disabled={saving}
+                value={car.vehicle_id}
+                onChange={(e) => select(e.target.value)}
               >
                 {cars.map((c) => (
                   <option key={c.vehicle_id} value={c.vehicle_id}>
@@ -161,22 +384,30 @@ function App() {
               </select>
             </label>
           )}
-          <Dashboard key={car.vehicle_id} car={car} />
+          <Dashboard
+            key={car.vehicle_id}
+            car={car}
+            addRequest={add}
+            onWrite={(event) => mutate(event)}
+            onDelete={(event) => mutate(event, true)}
+          />
         </>
-      ) : (
-        <p>{cars ? "Журнал поки порожній." : "Завантаження журналу…"}</p>
       )}
     </Container>
   );
 }
+
 const theme = createTheme({
   palette: {
-    primary: { main: "#bd381f" },
-    secondary: { main: "#16675e" },
-    background: { default: "#f3f5f7", paper: "#ffffff" },
+    primary: { main: "#116951" },
+    secondary: { main: "#3854ac" },
+    background: { default: "#f4f6f5", paper: "#ffffff" },
   },
   shape: { borderRadius: 16 },
-  typography: { fontFamily: "Inter, system-ui, sans-serif" },
+  typography: {
+    fontFamily: '"Manrope Variable", system-ui, sans-serif',
+    button: { textTransform: "none", fontWeight: 700 },
+  },
 });
 createRoot(document.getElementById("root")!).render(
   <ThemeProvider theme={theme}>

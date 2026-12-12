@@ -1,12 +1,9 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import {
   Button,
   Chip,
   useMediaQuery,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
+  Snackbar,
   MenuItem,
   Paper,
   Tab,
@@ -17,15 +14,19 @@ import { BarChart } from "@mui/x-charts/BarChart";
 import { PieChart } from "@mui/x-charts/PieChart";
 import { LineChart } from "@mui/x-charts/LineChart";
 import type { Expense, Vehicle, Visit } from "./types";
+import { RecordDialog, RowActions, type Action } from "./RecordActions";
+import EventEditor from "./EventEditor";
 const colors = [
-  "#ef5739",
-  "#28697a",
-  "#db9a32",
-  "#6861bd",
-  "#308967",
-  "#ac557b",
-  "#788797",
-  "#434c5c",
+  "#158264",
+  "#4468c5",
+  "#e1a332",
+  "#b45c45",
+  "#895cb9",
+  "#2987a2",
+  "#bf628e",
+  "#667680",
+  "#94a339",
+  "#8c6c57",
 ];
 const format = (x: number | null | undefined) =>
   x == null
@@ -38,6 +39,7 @@ const paid = (x: Expense) =>
   x.status === "Підтверджено" || /^За оцінкою\s/.test(x.status);
 const fuel = (x: Expense) => x.category === "Пальне" && (x.liters ?? 0) > 0;
 const station = (x: Expense) =>
+  x.station ||
   (
     [x.title, ...x.tags, x.note]
       .join(" ")
@@ -123,11 +125,26 @@ function Bars({
       skipAnimation={reduced}
       grid={{ horizontal: true }}
       borderRadius={4}
-      xAxis={[{ scaleType: "band", data: points.map((p) => p.label) }]}
+      xAxis={[{ height: 42, scaleType: "band", data: points.map((p) => p.label) }]}
       series={[{ label, data: points.map((p) => p.value), color: colors[0] }]}
     />
   ) : (
     <p>Немає даних</p>
+  );
+}
+function PartList({ parts }: { parts: Visit["parts"] }) {
+  return (
+    <ul>
+      {parts.map((p, i) => (
+        <li key={i}>
+          {p.name}
+          {p.quantity != null &&
+            " · " + p.quantity.toLocaleString("uk-UA") + " " + p.unit}
+          {p.unit_price_uah != null && " × " + format(p.unit_price_uah) + " ₴"}
+          {p.amount_uah != null && " · " + format(p.amount_uah) + " ₴"}
+        </li>
+      ))}
+    </ul>
   );
 }
 function Details({ v }: { v: Visit }) {
@@ -151,18 +168,11 @@ function Details({ v }: { v: Visit }) {
       ) : (
         <p>Роботи не деталізовано</p>
       )}
-      <h4>Деталі та матеріали</h4>
+      <h4>Запчастини та матеріали</h4>
       {v.parts.length ? (
-        <ul>
-          {v.parts.map((x, i) => (
-            <li key={i}>
-              {x.name} · {x.quantity} {x.unit} × {format(x.unit_price_uah)} ₴ ·{" "}
-              {format(x.amount_uah)} ₴
-            </li>
-          ))}
-        </ul>
+        <PartList parts={v.parts} />
       ) : (
-        <p>Деталі не деталізовано</p>
+        <p>Списку запчастин немає</p>
       )}
     </details>
   );
@@ -174,7 +184,49 @@ type Filter = {
   defaultValue?: string;
 };
 const monthFilter: Filter = { title: "Місяць", values: (r) => [period(r)] };
-export default function Dashboard({ car }: { car: Vehicle }) {
+interface Props {
+  car: Vehicle;
+  addRequest: number;
+  onWrite: (event: Expense) => Promise<void>;
+  onDelete: (event: Expense) => Promise<void>;
+}
+export default function Dashboard({
+  car,
+  addRequest,
+  onWrite,
+  onDelete,
+}: Props) {
+  const lastAdd = useRef(addRequest);
+  const [dialog, setDialog] = useState<
+    { action: Action; item: Expense } | { action: "new" } | null
+  >(null);
+  const [notice, setNotice] = useState("");
+  const close = () => setDialog(null);
+  useEffect(() => {
+    if (lastAdd.current !== addRequest) {
+      lastAdd.current = addRequest;
+      setDialog({ action: "new" });
+    }
+  }, [addRequest]);
+  async function save(item: Expense) {
+    await onWrite(item);
+    setNotice(item.version ? "Зміни збережено" : "Запис додано");
+    if (!item.version) {
+      const destination =
+        (tab === 1 && item.kind !== "fuel") ||
+        (tab === 2 && !["visit", "parts", "service"].includes(item.kind))
+          ? 0
+          : tab;
+      setTab(destination);
+      order([0, -1]);
+      setSelections((prev) => prev.map((s, i) => (i === destination ? {} : s)));
+    }
+  }
+  async function remove(item: Expense) {
+    await onDelete(item);
+    setNotice("Запис видалено");
+  }
+
   const { services, drive } = car.ledger;
   const items = car.ledger.items
     .filter((r) => paid(r) || r.status === "На звірку")
@@ -187,16 +239,22 @@ export default function Dashboard({ car }: { car: Vehicle }) {
     {},
   ]);
   const [sort, order] = useState([0, -1]);
-  const [comment, open] = useState<Visit | null>(null);
+
   const visits = new Map(services.map((v) => [v.expense_id, v]));
   function workType(r: Expense) {
     if (/рекоменд|планується/i.test(r.status)) return "Рекомендація";
     if (visits.has(r.id)) return "Візит";
-    return r.tags.includes("Запчастини") ? "Придбання деталей" : "Запис СТО";
+    return r.kind === "parts" || (!r.kind && r.tags.includes("Запчастини"))
+      ? "Придбання запчастин"
+      : "Запис СТО";
   }
   const fills = items.filter((r) => paid(r) && fuel(r));
   const serviceItems = items.filter(
-    (r) => r.category === "СТО" || visits.has(r.id),
+    (r) =>
+      r.kind === "parts" ||
+      r.kind === "service" ||
+      r.category === "СТО" ||
+      visits.has(r.id),
   );
   const datasets = [items, fills, serviceItems];
   const tags: Filter = { title: "Тег", values: (r) => r.tags };
@@ -294,15 +352,7 @@ export default function Dashboard({ car }: { car: Vehicle }) {
     tab === 1
       ? ["Дата", "АЗС", "Сплачено, ₴", "Обсяг, л", "Ціна нетто, ₴/л"]
       : tab === 2
-        ? [
-            "Дата",
-            "Запис",
-            "Тип",
-            "Роботи, ₴",
-            "Деталі, ₴",
-            "Разом, ₴",
-            "Коментар",
-          ]
+        ? ["Дата", "Запис", "Тип", "Роботи, ₴", "Запчастини, ₴", "Разом, ₴"]
         : [
             "Дата",
             "Позиція",
@@ -330,7 +380,7 @@ export default function Dashboard({ car }: { car: Vehicle }) {
               v?.service || r.title,
               kind,
               v?.labor_total_uah ?? null,
-              v?.parts_total_uah ?? null,
+              v?.parts_total_uah ?? (r.kind === "parts" ? r.paid : null),
               v?.total_uah ?? r.paid,
             ]
           : [
@@ -374,7 +424,7 @@ export default function Dashboard({ car }: { car: Vehicle }) {
           ))}
         </Tabs>
       </div>
-      <section key={tab} className="panel">
+      <section key={tab} className={`panel panel-${tab}`}>
         <div className="filters">
           {controls.map((f) => (
             <Choice
@@ -430,7 +480,7 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                     height={250}
                     xAxis={[
                       {
-                        scaleType: "point",
+                        height: 42, scaleType: "point",
                         data: prices.map((_, index) => index),
                         valueFormatter: (index: number) =>
                           prices[index]?.day ?? "",
@@ -464,7 +514,7 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                   ]}
                   xAxis={[
                     {
-                      scaleType: "band",
+                      height: 42, scaleType: "band",
                       data: months,
                       valueFormatter: displayDate,
                     },
@@ -589,14 +639,11 @@ export default function Dashboard({ car }: { car: Vehicle }) {
               value={sort[0]}
               onChange={(event) => order([Number(event.target.value), sort[1]])}
             >
-              {headers.map(
-                (h, i) =>
-                  h !== "Коментар" && (
-                    <option key={h} value={i}>
-                      {h}
-                    </option>
-                  ),
-              )}
+              {headers.map((h, i) => (
+                <option key={h} value={i}>
+                  {h}
+                </option>
+              ))}
             </select>
           </label>
           <Button onClick={() => order([sort[0], -sort[1]])}>
@@ -619,18 +666,17 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                         : undefined
                     }
                   >
-                    {tab === 2 && i === 6 ? (
-                      h
-                    ) : (
+                    {
                       <button
                         onClick={() => order([i, sort[0] === i ? -sort[1] : 1])}
                       >
                         {h}
                         {sort[0] === i ? (sort[1] === 1 ? " ↑" : " ↓") : ""}
                       </button>
-                    )}
+                    }
                   </th>
                 ))}
+                <th scope="col">Дії</th>
               </tr>
             </thead>
             <tbody>
@@ -644,20 +690,28 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                           : typeof value === "number"
                             ? format(value)
                             : value || "—"}
-                        {tab === 2 &&
-                          i === 1 &&
-                          (v ? <Details v={v} /> : <small> {r.note}</small>)}
+                        {i === 1 &&
+                          (v ? (
+                            <Details v={v} />
+                          ) : r.parts?.length ? (
+                            <details>
+                              <summary>Детальніше</summary>
+                              <PartList parts={r.parts} />
+                            </details>
+                          ) : null)}
                       </td>
                     ))}
-                    {tab === 2 && (
-                      <td data-label="Коментар">
-                        {v ? (
-                          <Button onClick={() => open(v)}>Коментар</Button>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    )}
+                    <td data-label="Дії">
+                      <RowActions
+                        item={r}
+                        onAction={(action) =>
+                          setDialog({
+                            action,
+                            item: { ...r, visit: v ?? null },
+                          })
+                        }
+                      />
+                    </td>
                   </tr>
                 </Fragment>
               ))}
@@ -668,29 +722,29 @@ export default function Dashboard({ car }: { car: Vehicle }) {
           )}
         </Paper>
       </section>
-      <Dialog
-        open={!!comment}
-        onClose={() => open(null)}
-        aria-labelledby="comment-title"
-      >
-        <DialogTitle id="comment-title">
-          Коментар · {comment?.service}
-        </DialogTitle>
-        <DialogContent>
-          {comment?.comments.length ? (
-            <ul>
-              {comment.comments.map((c, i) => (
-                <li key={i}>{c}</li>
-              ))}
-            </ul>
-          ) : (
-            <p>Коментарів немає.</p>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => open(null)}>Закрити</Button>
-        </DialogActions>
-      </Dialog>
+      {dialog &&
+        (dialog.action === "new" || dialog.action === "edit" ? (
+          <EventEditor
+            car={car}
+            initial={dialog.action === "new" ? undefined : dialog.item}
+            onSave={save}
+            onClose={close}
+          />
+        ) : (
+          <RecordDialog
+            item={dialog.item}
+            remove={dialog.action === "delete"}
+            close={close}
+            onWrite={save}
+            onDelete={remove}
+          />
+        ))}
+      <Snackbar
+        open={!!notice}
+        message={notice}
+        autoHideDuration={3000}
+        onClose={() => setNotice("")}
+      />
     </>
   );
 }

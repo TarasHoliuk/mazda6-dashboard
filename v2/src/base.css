@@ -1,0 +1,666 @@
+@import "@fontsource-variable/manrope";
+
+:root {
+  --paper: #fff;
+  --canvas: #f4f6f5;
+  --ink: #192d2b;
+  --muted: #526967;
+  --edge: #dce5e1;
+  --forest: #0c433a;
+  --accent: #116951;
+  --tint: #e8f5ee;
+  --shape: 18px;
+  --gutter: 18px;
+  --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+body {
+  font-family: "Manrope Variable", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background-color: var(--canvas);
+}
+#root .MuiContainer-root {
+  max-width: 1344px;
+  color: var(--ink);
+  padding: 0 clamp(20px, 4vw, 48px) 62px;
+}
+:is(h1, h2, h3, h4) {
+  margin: 0;
+  letter-spacing: -0.035em;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+}
+h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  font-weight: 780;
+}
+h3 {
+  font-size: 19px;
+  font-weight: 760;
+}
+header,
+.brand,
+.actions,
+.vehicle,
+.mobile-sort,
+.legend > div,
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  min-height: 84px;
+}
+.brand {
+  gap: 11px;
+}
+.mark {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  background: url("/mark.svg") center/contain no-repeat;
+  animation: enter 0.45s var(--ease);
+}
+.MuiButtonBase-root.MuiButton-root,
+.vehicle .MuiTab-root {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+.MuiButtonBase-root.MuiButton-root {
+  border-radius: 11px;
+}
+.MuiButton-root.MuiButton-containedPrimary {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+.MuiButton-root.MuiButton-containedPrimary:hover {
+  background: var(--forest);
+  box-shadow: 0 6px 18px #091d251c;
+}
+.MuiButton-root.MuiButton-textPrimary {
+  color: var(--accent);
+}
+header .MuiButtonBase-root.MuiButton-root {
+  min-height: 44px;
+  padding-inline: 17px;
+}
+.actions .profile.MuiButtonBase-root {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  gap: 8px;
+}
+.actions .profile svg {
+  height: 20px;
+  width: 20px;
+}
+.MuiButtonBase-root.MuiButton-root:active {
+  transform: scale(0.97);
+}
+.MuiButtonBase-root.Mui-focusVisible,
+:focus-visible {
+  outline: 3px solid #5786e9;
+  outline-offset: 2px;
+}
+.vehicle {
+  margin: 0 0 27px;
+  min-width: 0;
+}
+.vehicle .MuiTabs-root {
+  min-height: 44px;
+  flex: none;
+}
+.vehicle .MuiTab-root {
+  min-width: 96px;
+  min-height: 44px;
+  gap: 7px;
+  padding: 10px 16px;
+  z-index: 1;
+}
+.vehicle .MuiTab-root::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: var(--tab-icon) center/contain no-repeat;
+}
+.vehicle .MuiTab-root:nth-child(1) {
+  --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 9V6H5a2 2 0 0 1 0-4h12M3 4v15a2 2 0 0 0 2 2h15v-5'/%3E%3Crect x='13' y='10' width='9' height='6' rx='2'/%3E%3Cpath d='M16 13h.4'/%3E%3C/svg%3E");
+}
+.vehicle .MuiTab-root:nth-child(2) {
+  --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 21h14M4 21V5q0-2 2-2h6q2 0 2 2v16M4 10h10m0 3h1a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V8l-4-4m4 4h-2v2h2'/%3E%3C/svg%3E");
+}
+.vehicle .MuiTab-root:nth-child(3) {
+  --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3a6 6 0 0 0-6 8l-6 6a2.8 2.8 0 1 0 4 4l6-6a6 6 0 0 0 8-7l-4 4-5-5 4-4z'/%3E%3C/svg%3E");
+}
+.vehicle .MuiTabs-indicator {
+  transition: all 0.3s var(--ease);
+}
+.panel {
+  min-width: 0;
+  animation: enter 0.28s var(--ease);
+}
+.filters,
+.charts,
+.metrics {
+  display: grid;
+  gap: var(--gutter);
+  margin: 0 0 var(--gutter);
+  min-width: 0;
+}
+.filters,
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+.filters {
+  gap: 12px;
+}
+.filters .MuiInputBase-root {
+  background: var(--paper);
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 11px;
+}
+.filters .MuiInputLabel-root {
+  color: var(--muted);
+  font-weight: 600;
+}
+.filters fieldset {
+  border-color: #cbd7d4;
+}
+.filters .MuiSelect-select {
+  padding-block: 11px;
+}
+.panel .MuiChip-root {
+  margin: 0 8px 15px 0;
+  background: var(--tint);
+  animation: enter 0.28s var(--ease);
+}
+.panel > .filters + div:has(.MuiChip-root) > .MuiButton-root {
+  margin-bottom: 15px;
+}
+.panel .MuiPaper-root,
+.welcome .login,
+.MuiPaper-root.account-page {
+  border-radius: var(--shape);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  box-shadow:
+    0 3px 6px #162a3005,
+    0 1px 2px #162a3003;
+}
+.card {
+  min-width: 0;
+  padding: clamp(16px, 1.8vw, 25px);
+}
+.card h3 {
+  margin: 0 0 16px;
+}
+.panel > h3 {
+  margin: 32px 0 14px;
+  font-size: 22px;
+}
+.card small {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.metric {
+  line-height: 1.2;
+  font-size: clamp(22px, 2.55vw, 35px);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  animation: enter 0.4s var(--ease);
+  overflow-wrap: anywhere;
+}
+.charts {
+  grid-template-columns: 1.45fr 1fr;
+}
+.charts > .card {
+  animation: enter 0.48s var(--ease) 0.07s backwards;
+}
+.charts > .card + .card {
+  animation-delay: 0.12s;
+}
+.charts .MuiChartsAxis-tickLabel {
+  fill: var(--muted) !important;
+}
+.charts .MuiChartsGrid-line,
+.charts .MuiChartsAxis-line,
+.charts .MuiChartsAxis-tick {
+  stroke: var(--edge) !important;
+}
+.charts .MuiChartsAxis-line,
+.charts .MuiChartsAxis-tick {
+  stroke: transparent !important;
+}
+.legend {
+  margin-top: 14px;
+  line-height: 1.45;
+  font-size: 13px;
+}
+.legend > div {
+  gap: 7px;
+  padding: 4px 0;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-weight: 570;
+}
+.legend i {
+  display: block;
+  flex: none;
+  height: 9px;
+  width: 9px;
+  border-radius: 3px;
+}
+.legend b {
+  white-space: nowrap;
+  font-weight: 720;
+}
+.panel > .card dl {
+  max-width: 520px;
+  margin-block: 0;
+}
+.panel > .card p {
+  margin-bottom: 0;
+  font-weight: 650;
+  color: var(--accent);
+}
+dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+dd {
+  font-size: 20px;
+  margin: 4px 0;
+  font-weight: 720;
+}
+.scroll {
+  overflow: auto;
+  animation: enter 0.4s var(--ease) 0.15s backwards;
+}
+table {
+  width: 100%;
+  font-size: 14px;
+  border-collapse: collapse;
+  line-height: 1.5;
+}
+tr {
+  transition: background 0.2s;
+}
+tbody tr:hover {
+  background: var(--tint);
+}
+th,
+td {
+  padding: 14px 13px;
+  text-align: left;
+  vertical-align: middle;
+}
+tbody tr + tr {
+  border-top: 1px solid var(--edge);
+}
+th,
+th button,
+td:first-child {
+  white-space: nowrap;
+}
+th {
+  background: #eaf0ed;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 680;
+}
+th button {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+th[aria-sort],
+th button:hover {
+  color: var(--accent);
+}
+td:first-child {
+  font-size: 13px;
+  color: var(--muted);
+}
+td:not(:first-child) {
+  overflow-wrap: break-word;
+}
+td:nth-child(2) {
+  font-weight: 670;
+  min-width: 130px;
+}
+td[data-label*="₴"] {
+  white-space: nowrap;
+  font-weight: 700;
+}
+td[data-label="Статус"] {
+  color: var(--muted);
+  font-size: 13px;
+}
+td:last-child,
+th:last-child {
+  text-align: right;
+}
+.row-actions {
+  gap: 0;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.row-actions .MuiButton-root {
+  font-size: 13px;
+  font-weight: 680;
+  padding-inline: 7px;
+}
+details {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+details :is(ul, ol) {
+  padding-left: 18px;
+}
+summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 690;
+}
+summary:hover {
+  text-decoration: underline;
+}
+details[open] > :not(summary) {
+  animation: enter 0.24s var(--ease);
+}
+.empty {
+  padding: 18px;
+  text-align: center;
+  color: var(--muted);
+}
+.mobile-sort {
+  display: none;
+}
+.MuiPaper-root.account-page {
+  max-width: 640px;
+  margin: clamp(32px, 7vh, 96px) auto;
+  padding: clamp(20px, 4vw, 40px);
+}
+.welcome .login {
+  position: relative;
+  margin: clamp(24px, 6vh, 94px) auto;
+  max-width: 1040px;
+  isolation: isolate;
+  overflow: hidden;
+  animation: enter 0.54s var(--ease);
+  padding: clamp(34px, 5vw, 80px);
+}
+.login .MuiStack-root {
+  width: 43%;
+  align-items: stretch;
+}
+.login h2 {
+  line-height: 1.05;
+  font-size: clamp(42px, 4.6vw, 61px);
+  font-weight: 790;
+  letter-spacing: -0.055em;
+}
+.login p {
+  font-size: 17px;
+  color: var(--muted);
+}
+.login .MuiButton-root {
+  padding: 13px 16px;
+  font-size: 15px;
+}
+.MuiPaper-root.MuiDialog-paper {
+  color: var(--ink);
+}
+.MuiDialog-paper .MuiDialogTitle-root {
+  font-weight: 760;
+  letter-spacing: -0.03em;
+}
+.MuiDialog-paper .MuiDialogActions-root {
+  padding: 14px 22px;
+  border-top: 1px solid var(--edge);
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.MuiDialogContent-root {
+  overflow-wrap: anywhere;
+}
+.MuiDialogContent-root li + li {
+  margin-top: 8px;
+}
+@keyframes enter {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+@media (max-width: 1000px) {
+  :root {
+    --gutter: 13px;
+  }
+  th,
+  td {
+    padding: 12px 9px;
+  }
+  table {
+    font-size: 13px;
+  }
+}
+@media (max-width: 900px) {
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mobile-sort {
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 13px;
+    margin-bottom: 9px;
+    gap: 3px;
+  }
+  .mobile-sort select {
+    border: 1px solid var(--edge);
+    color: var(--ink);
+    background: white;
+    border-radius: 8px;
+    padding: 8px;
+    max-width: 134px;
+  }
+  .mobile-sort .MuiButton-root {
+    font-size: 13px;
+  }
+  table,
+  tbody,
+  tr {
+    display: block;
+  }
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  thead:focus-within {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  tr {
+    padding: 16px;
+  }
+  td,
+  td:first-child,
+  td:not(:first-child) {
+    display: grid;
+    grid-template-columns: 40% minmax(0, 1fr);
+    text-align: right;
+    gap: 7px;
+    border: 0;
+    white-space: normal;
+    padding: 5px 0;
+    overflow-wrap: anywhere;
+  }
+  td:before {
+    content: attr(data-label);
+    text-align: left;
+    font-weight: 550;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  td details,
+  td small {
+    grid-column: 1/-1;
+    text-align: left;
+  }
+  td[data-label="Дії"] {
+    display: flex;
+    justify-content: flex-end;
+    border-top: 1px solid var(--edge);
+    margin-top: 8px;
+    padding: 6px 0 0;
+  }
+  td[data-label="Дії"]:before {
+    display: none;
+  }
+  .row-actions {
+    gap: 8px;
+  }
+  .row-actions .MuiButton-root,
+  .row-actions .MuiIconButton-root {
+    min-height: 40px;
+  }
+}
+@media (max-width: 740px) {
+  #root .MuiContainer-root {
+    padding-inline: 15px;
+  }
+  header {
+    min-height: 72px;
+    gap: 6px;
+  }
+  .actions {
+    gap: 8px;
+  }
+  .actions .profile.MuiButtonBase-root {
+    min-width: 40px;
+    padding: 0;
+  }
+  .profile span:not(.MuiTouchRipple-root) {
+    display: none;
+  }
+  .brand {
+    gap: 7px;
+  }
+  .mark {
+    width: 34px;
+    height: 34px;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  header .MuiButtonBase-root.MuiButton-root {
+    min-height: 40px;
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+  .filters,
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .filters > :last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .vehicle .MuiTab-root {
+    min-width: 0;
+    flex: 1;
+    font-size: 13px;
+    padding: 10px 6px;
+    gap: 5px;
+  }
+  .vehicle .MuiTabs-root {
+    width: 100%;
+  }
+  .vehicle .MuiTab-root:before {
+    width: 16px;
+    height: 16px;
+  }
+  .panel > .metrics > .card {
+    padding: 13px 12px;
+  }
+  .metrics small {
+    font-size: 12px;
+  }
+  .metric {
+    font-size: clamp(16px, 5.4vw, 26px);
+  }
+  .welcome .login {
+    margin: 10px auto;
+    padding: 32px 24px;
+  }
+  .login .MuiStack-root {
+    width: 100%;
+  }
+  .login p {
+    font-size: 16px;
+  }
+  .card h3 {
+    font-size: 18px;
+  }
+  .panel > h3 {
+    font-size: 20px;
+  }
+}
+@media (max-width: 365px) {
+  .brand h1 {
+    font-size: 18px;
+  }
+  .mark {
+    height: 29px;
+    width: 29px;
+  }
+  .vehicle .MuiTab-root:before {
+    display: none;
+  }
+  .actions .add-event.MuiButton-root:not(:has(svg)):before {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.actions .add-event:not(:has(svg))::before {
+  content: "+";
+  font-size: 21px;
+  font-weight: 520;
+  line-height: 1;
+  margin-right: 8px;
+}

@@ -145,7 +145,10 @@ type Filter = {
 };
 const monthFilter: Filter = { title: "Місяць", values: (r) => [period(r)] };
 export default function Dashboard({ car }: { car: Vehicle }) {
-  const { items, services, drive } = car.ledger;
+  const { services, drive } = car.ledger;
+  const items = car.ledger.items
+    .filter((r) => paid(r) || r.status === "На звірку")
+    .map((r) => (paid(r) ? { ...r, status: "Підтверджено" } : r));
   const [tab, setTab] = useState(0);
   const [selections, setSelections] = useState<Record<string, string>[]>([
     {},
@@ -156,7 +159,6 @@ export default function Dashboard({ car }: { car: Vehicle }) {
   const [comment, open] = useState<Visit | null>(null);
   const visits = new Map(services.map((v) => [v.expense_id, v]));
   function workType(r: Expense) {
-    if (/до оплати/i.test(r.status)) return "До оплати";
     if (/рекоменд|планується/i.test(r.status)) return "Рекомендація";
     if (visits.has(r.id)) return "Візит";
     return r.tags.includes("Запчастини") ? "Придбання деталей" : "Запис СТО";
@@ -175,8 +177,8 @@ export default function Dashboard({ car }: { car: Vehicle }) {
       { title: "Джерело платежу", values: (r) => [r.source || "Не вказано"] },
       {
         title: "Статус",
-        defaultValue: "Враховані",
-        values: (r) => (paid(r) ? ["Враховані", r.status] : [r.status]),
+        defaultValue: "Підтверджено",
+        values: (r) => [r.status],
       },
     ],
     [monthFilter, { title: "АЗС", values: (r) => [station(r)] }],
@@ -205,8 +207,32 @@ export default function Dashboard({ car }: { car: Vehicle }) {
   );
   const total = rows.reduce((s, r) => s + (r.paid ?? 0), 0),
     liters = rows.reduce((s, r) => s + (r.liters ?? 0), 0);
-  const monthly = group(rows, period),
-    cats = group(rows, (r) => r.category || "Без категорії");
+  const months = unique(rows.map(period));
+  const category = (r: Expense) => r.category || "Без категорії";
+  const categories = unique(rows.map(category));
+  const byTag = !!active["Категорія"];
+  const slices = new Map<string, number>();
+  for (const row of rows) {
+    const labels = byTag
+      ? row.tags.length
+        ? unique(row.tags)
+        : ["Без тегів"]
+      : [category(row)];
+    const cents = Math.round((row.paid ?? 0) * 100);
+    const share = Math.floor(cents / labels.length);
+    labels.forEach((label, index) =>
+      slices.set(
+        label,
+        (slices.get(label) ?? 0) +
+          share +
+          Number(index < cents - share * labels.length),
+      ),
+    );
+  }
+  const cats = unique([...slices.keys()]).map((label) => ({
+    label,
+    value: slices.get(label)! / 100,
+  }));
   const prices = group(
     rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date)),
     (r) => r.date,
@@ -366,12 +392,41 @@ export default function Dashboard({ car }: { car: Vehicle }) {
               ) : (
                 <p>Немає датованих заправок</p>
               )
+            ) : months.length ? (
+              <BarChart
+                height={340}
+                xAxis={[{ scaleType: "band", data: months }]}
+                series={categories.map((label) => ({
+                  label,
+                  stack: "expenses",
+                  valueFormatter: (value) => format(value) + " ₴",
+                  data: months.map(
+                    (month) =>
+                      rows.reduce(
+                        (sum, row) =>
+                          period(row) === month && category(row) === label
+                            ? sum + Math.round((row.paid ?? 0) * 100)
+                            : sum,
+                        0,
+                      ) / 100,
+                  ),
+                }))}
+              />
             ) : (
-              <Bars points={monthly} label="Сума, ₴" />
+              <p>Немає даних</p>
             )}
           </Paper>
           <Paper className="card">
-            <h3>{tab ? "Середня ціна за АЗС" : "Структура витрат"}</h3>
+            <h3>
+              {tab
+                ? "Середня ціна за АЗС"
+                : byTag
+                  ? "Витрати за тегами"
+                  : "Структура витрат"}
+            </h3>
+            {byTag && rows.some((r) => r.tags.length > 1) && (
+              <small>Суму кожної витрати поділено порівну між її тегами.</small>
+            )}
             {tab ? (
               <Bars points={group(rows, station, true)} label="₴/л" />
             ) : cats.some((x) => x.value > 0) ? (
@@ -380,6 +435,7 @@ export default function Dashboard({ car }: { car: Vehicle }) {
                 series={[
                   {
                     innerRadius: 45,
+                    valueFormatter: (item) => format(item.value) + " ₴",
                     data: cats
                       .filter((x) => x.value > 0)
                       .map((x, id) => ({ ...x, id })),

@@ -12,19 +12,29 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.release.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - name: Stage public assets
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check configuration and build
+        working-directory: v2
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          mkdir -p "$RUNNER_TEMP/public"
-          cp site/index.html site/style.css site/app.js site/ledger.bin "$RUNNER_TEMP/public/"
+          [[ "$VITE_SUPABASE_URL" == https://* && "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]
+          npm ci
+          npm test
+          npm run build
+      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ runner.temp }}/public
+          path: v2/dist
       - id: release
         uses: actions/deploy-pages@v4

@@ -1,0 +1,91 @@
+header {
+  background: linear-gradient(118deg, #172524, #354740);
+  border-radius: 18px;
+  color: #fff;
+  padding: clamp(22px, 4vw, 52px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+header small {
+  letter-spacing: 0.2em;
+  color: #ffbf9e;
+  font-weight: 700;
+}
+header h1 {
+  font-size: clamp(32px, 5vw, 65px);
+  line-height: 1.12;
+  letter-spacing: -0.055em;
+  margin: 0.15em 0;
+}
+header button.MuiButton-root {
+  color: white;
+}
+.login {
+  max-width: 430px;
+  margin: 32px auto;
+  padding: 24px;
+}
+.filters,
+.metrics,
+.charts {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.filters,
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+}
+.charts {
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.card {
+  padding: 16px;
+  min-width: 0;
+}
+.metric {
+  font-size: clamp(20px, 3vw, 30px);
+  font-weight: 700;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+td,
+th {
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid #ddd;
+}
+th {
+  white-space: nowrap;
+  background: #f4f3ec;
+}
+th button {
+  font: inherit;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.empty {
+  padding: 20px;
+}
+summary {
+  cursor: pointer;
+  color: #85402e;
+}
+h2,
+h3 {
+  letter-spacing: -0.025em;
+}

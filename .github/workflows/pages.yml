@@ -23,6 +23,45 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/public"
           cp site/index.html site/style.css site/app.js site/ledger.bin "$RUNNER_TEMP/public/"
+      - name: Verify existing root bytes
+        working-directory: ${{ runner.temp }}/public
+        run: |
+          sha256sum --check <<'HASHES'
+          440ba8c3c8fc2126575db683e9172a5042cb7ff46c85667e6e4c45b3c317d7b2  index.html
+          c67bb4cad2fcaa171c4925cd5b4743ede23dcb6660b3f70d723ab162f2957833  app.js
+          edec5e137e38705ef2dfe4108b0a28a26c8c871074127b10960436cdf05673d5  style.css
+          fffadaecc0670d7c7e4952e2939eba0bb25ccda88c80185aab1ff4218c95ac83  ledger.bin
+          HASHES
+      - uses: actions/checkout@v4
+        with:
+          ref: abd54659a72a3b1e06f2b8b81878a19a674956cd
+          path: preview-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build isolated preview
+        working-directory: preview-source/v2
+        env:
+          VITE_SUPABASE_URL: https://spzppgzviigpkqvnpbea.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_aEoWeOoOZTI25CGVtx9v4w_P5-sujO3
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          npm run build
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil, os
+          files = [p for p in Path("dist").rglob("*") if p.is_file()]
+          patterns = ["index[.]html", "assets/index-[A-Za-z0-9_-]+[.]css", "assets/index-[A-Za-z0-9_-]+[.]js"]
+          assert len(files) == len(patterns)
+          for pattern in patterns:
+              (source,) = [p for p in files if re.fullmatch(pattern, p.relative_to("dist").as_posix())]
+              assert not source.is_symlink()
+              destination = Path(os.environ["RUNNER_TEMP"], "public/preview", source.relative_to("dist"))
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(source, destination)
+          PY
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/public

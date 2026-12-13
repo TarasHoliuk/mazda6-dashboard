@@ -36,14 +36,6 @@ body:has(.garage) {
   align-items: start;
   gap: 7px;
 }
-.metrics > .card:first-child {
-  background: var(--forest);
-  color: white;
-  border-color: var(--forest);
-}
-.metrics > .card:first-child small {
-  color: #c9d5f2;
-}
 th {
   background: #e9eff7;
 }
@@ -198,5 +190,58 @@ th {
 @media (max-width: 740px) {
   .login .dial {
     display: none;
+  }
+}
+
+.panel > .filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr));
+}
+.panel > .filters .MuiInputBase-root {
+  height: 44px;
+}
+.panel > .filters .MuiInputAdornment-root {
+  margin-left: 0;
+}
+.panel > .filters .MuiIconButton-root {
+  padding: 5px;
+  margin-right: -6px;
+}
+.panel > .filters input {
+  padding-inline: 10px 0;
+}
+@media (min-width: 711px) and (max-width: 1040px),
+  (min-width: 1120px) and (max-width: 1250px) {
+  .panel-0 > .filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .panel-2 > .filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .panel-2 > .filters > * {
+    grid-column: span 2;
+  }
+  .panel-2 > .filters > :nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 710px) {
+  .panel > .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .panel > .filters .MuiInputBase-root {
+    font-size: 13px;
+    padding-right: 10px;
+  }
+  .panel > .filters .MuiSvgIcon-root {
+    font-size: 19px;
+  }
+  .panel > .filters > :last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 360px) {
+  .panel > .filters {
+    grid-template-columns: 1fr;
   }
 }

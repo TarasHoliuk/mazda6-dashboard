@@ -1,3 +1,5 @@
+import { inRange, spendingBreakdown, unique } from "./breakdown";
+import CalendarField from "./CalendarField";
 import { Fragment, useState, useEffect, useRef } from "react";
 import {
   Button,
@@ -48,8 +50,6 @@ const station = (x: Expense) =>
     .toUpperCase()
     .replace("ОККО", "OKKO")
     .replace("УКРНАФТА", "UKRNAFTA");
-const unique = (values: string[]) =>
-  [...new Set(values)].sort((a, b) => a.localeCompare(b, "uk"));
 // Keep ISO keys for chronological sorting. Format calendar dates in UTC
 // so a device's time zone cannot shift a payment to the previous day.
 const monthName = new Intl.DateTimeFormat("uk-UA", {
@@ -65,8 +65,6 @@ function displayDate(value: string) {
   return day ? `${Number(day)} ${name} ${year}` : `${year} ${name}`;
 }
 
-const period = (x: Expense) =>
-  /^\d{4}-\d{2}/.test(x.date) ? x.date.slice(0, 7) : "Без точного місяця";
 function group(rows: Expense[], by: (r: Expense) => string, price = false) {
   return unique(rows.map(by)).map((label) => {
     const points = rows.filter((r) => by(r) === label);
@@ -105,7 +103,7 @@ function Choice({
       <MenuItem value="">Усі</MenuItem>
       {options.map((o) => (
         <MenuItem key={o} value={o}>
-          {title === monthFilter.title ? displayDate(o) : o}
+          {o}
         </MenuItem>
       ))}
     </TextField>
@@ -125,7 +123,9 @@ function Bars({
       skipAnimation={reduced}
       grid={{ horizontal: true }}
       borderRadius={4}
-      xAxis={[{ height: 42, scaleType: "band", data: points.map((p) => p.label) }]}
+      xAxis={[
+        { height: 42, scaleType: "band", data: points.map((p) => p.label) },
+      ]}
       series={[{ label, data: points.map((p) => p.value), color: colors[0] }]}
     />
   ) : (
@@ -183,7 +183,6 @@ type Filter = {
   values: (r: Expense) => string[];
   defaultValue?: string;
 };
-const monthFilter: Filter = { title: "Місяць", values: (r) => [period(r)] };
 interface Props {
   car: Vehicle;
   addRequest: number;
@@ -259,7 +258,6 @@ export default function Dashboard({
   const tags: Filter = { title: "Тег", values: (r) => r.tags };
   const filters: Filter[][] = [
     [
-      monthFilter,
       { title: "Категорія", values: (r) => [r.category] },
       tags,
       { title: "Джерело платежу", values: (r) => [r.source || "Не вказано"] },
@@ -269,9 +267,8 @@ export default function Dashboard({
         values: (r) => [r.status],
       },
     ],
-    [monthFilter, { title: "АЗС", values: (r) => [station(r)] }],
+    [{ title: "АЗС", values: (r) => [station(r)] }],
     [
-      monthFilter,
       { title: "Тип запису", values: (r) => [workType(r)] },
       tags,
       {
@@ -290,37 +287,23 @@ export default function Dashboard({
     ...filter,
     value: active[filter.title] ?? filter.defaultValue ?? "",
   }));
-  const rows = datasets[tab].filter((r) =>
-    controls.every((f) => !f.value || f.values(r).includes(f.value)),
+  const bounds = ["Від", "До"].map((title) => ({
+    title,
+    value: active[title] || "",
+    defaultValue: "",
+  }));
+  const chips = [...bounds, ...controls].filter(
+    (f) => f.value !== (f.defaultValue ?? ""),
+  );
+  const rows = datasets[tab].filter(
+    (r) =>
+      inRange(r.date, active["Від"], active["До"]) &&
+      controls.every((f) => !f.value || f.values(r).includes(f.value)),
   );
   const total = rows.reduce((s, r) => s + (r.paid ?? 0), 0),
     liters = rows.reduce((s, r) => s + (r.liters ?? 0), 0);
-  const months = unique(rows.map(period));
-  const category = (r: Expense) => r.category || "Без категорії";
-  const categories = unique(rows.map(category));
   const byTag = !!active["Категорія"];
-  const slices = new Map<string, number>();
-  for (const row of rows) {
-    const labels = byTag
-      ? row.tags.length
-        ? unique(row.tags)
-        : ["Без тегів"]
-      : [category(row)];
-    const cents = Math.round((row.paid ?? 0) * 100);
-    const share = Math.floor(cents / labels.length);
-    labels.forEach((label, index) =>
-      slices.set(
-        label,
-        (slices.get(label) ?? 0) +
-          share +
-          Number(index < cents - share * labels.length),
-      ),
-    );
-  }
-  const cats = unique([...slices.keys()]).map((label) => ({
-    label,
-    value: slices.get(label)! / 100,
-  }));
+  const { months, monthly, categories, cats } = spendingBreakdown(rows, byTag);
   // Keep multiple fills on the same day separate so each price has its own station.
   const prices =
     tab === 1
@@ -425,6 +408,16 @@ export default function Dashboard({
       </div>
       <section key={tab} className={`panel panel-${tab}`}>
         <div className="filters">
+          {bounds.map(({ title, value }, index) => (
+            <CalendarField
+              key={title}
+              label={title}
+              value={value}
+              min={index ? active["Від"] : undefined}
+              max={index ? undefined : active["До"]}
+              change={(date) => update({ ...active, [title]: date })}
+            />
+          ))}
           {controls.map((f) => (
             <Choice
               key={f.title}
@@ -435,25 +428,23 @@ export default function Dashboard({
             />
           ))}
         </div>
-        {controls.some((f) => f.value !== (f.defaultValue ?? "")) && (
+        {chips.length > 0 && (
           <div>
-            {controls
-              .filter((f) => f.value !== (f.defaultValue ?? ""))
-              .map((f) => (
-                <Chip
-                  key={f.title}
-                  label={
-                    f.title +
-                    " · " +
-                    (f.title === monthFilter.title
-                      ? displayDate(f.value)
-                      : f.value || "Усі")
-                  }
-                  onDelete={() =>
-                    update({ ...active, [f.title]: f.defaultValue ?? "" })
-                  }
-                />
-              ))}
+            {chips.map((f) => (
+              <Chip
+                key={f.title}
+                label={
+                  f.title +
+                  " · " +
+                  (bounds.some((b) => b.title === f.title)
+                    ? displayDate(f.value)
+                    : f.value || "Усі")
+                }
+                onDelete={() =>
+                  update({ ...active, [f.title]: f.defaultValue ?? "" })
+                }
+              />
+            ))}
             <Button onClick={() => update({})}>Скинути фільтри</Button>
           </div>
         )}
@@ -470,7 +461,13 @@ export default function Dashboard({
         {tab < 2 && (
           <div className="charts">
             <Paper className="card">
-              <h3>{tab ? "Ціна за датою" : "Витрати за місяцями"}</h3>
+              <h3>
+                {tab
+                  ? "Ціна за датою"
+                  : byTag
+                    ? "Витрати за місяцями й тегами"
+                    : "Витрати за місяцями"}
+              </h3>
               {tab ? (
                 prices.length ? (
                   <LineChart
@@ -479,7 +476,8 @@ export default function Dashboard({
                     height={250}
                     xAxis={[
                       {
-                        height: 42, scaleType: "point",
+                        height: 42,
+                        scaleType: "point",
                         data: prices.map((_, index) => index),
                         valueFormatter: (index: number) =>
                           prices[index]?.day ?? "",
@@ -498,7 +496,7 @@ export default function Dashboard({
                 ) : (
                   <p>Немає датованих заправок</p>
                 )
-              ) : months.length ? (
+              ) : categories.length ? (
                 <BarChart
                   height={285}
                   skipAnimation={reduced}
@@ -513,7 +511,8 @@ export default function Dashboard({
                   ]}
                   xAxis={[
                     {
-                      height: 42, scaleType: "band",
+                      height: 42,
+                      scaleType: "band",
                       data: months,
                       valueFormatter: displayDate,
                     },
@@ -525,14 +524,7 @@ export default function Dashboard({
                     valueFormatter: (value) =>
                       value ? format(value) + " ₴" : null,
                     data: months.map(
-                      (month) =>
-                        rows.reduce(
-                          (sum, row) =>
-                            period(row) === month && category(row) === label
-                              ? sum + Math.round((row.paid ?? 0) * 100)
-                              : sum,
-                          0,
-                        ) / 100,
+                      (month) => (monthly.get(month)?.get(label) ?? 0) / 100,
                     ),
                   }))}
                 />
@@ -555,7 +547,7 @@ export default function Dashboard({
               )}
               {tab ? (
                 <Bars points={group(rows, station, true)} label="₴/л" />
-              ) : cats.some((x) => x.value > 0) ? (
+              ) : cats.length > 0 ? (
                 <PieChart
                   hideLegend
                   skipAnimation={reduced}
@@ -572,11 +564,7 @@ export default function Dashboard({
                         .map((x, id) => ({
                           ...x,
                           id,
-                          color:
-                            colors[
-                              (byTag ? id : categories.indexOf(x.label)) %
-                                colors.length
-                            ],
+                          color: colors[id % colors.length],
                         })),
                     },
                   ]}
@@ -593,11 +581,7 @@ export default function Dashboard({
                         <span>
                           <i
                             style={{
-                              background:
-                                colors[
-                                  (byTag ? id : categories.indexOf(x.label)) %
-                                    colors.length
-                                ],
+                              background: colors[id % colors.length],
                             }}
                           />
                           {x.label}

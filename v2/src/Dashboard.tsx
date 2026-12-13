@@ -214,7 +214,7 @@ export default function Dashboard({
     if (!item.version) {
       const destination =
         (tab === 1 && item.kind !== "fuel") ||
-        (tab === 2 && !["visit", "parts", "service"].includes(item.kind))
+        (tab === 2 && !["visit", "parts"].includes(item.kind))
           ? 0
           : tab;
       setTab(destination);
@@ -243,16 +243,15 @@ export default function Dashboard({
   const visits = new Map(services.map((v) => [v.expense_id, v]));
   function workType(r: Expense) {
     if (/рекоменд|планується/i.test(r.status)) return "Рекомендація";
-    if (visits.has(r.id)) return "Візит";
     return r.kind === "parts" || (!r.kind && r.tags.includes("Запчастини"))
       ? "Придбання запчастин"
-      : "Запис СТО";
+      : "Візит на СТО";
   }
   const fills = items.filter((r) => paid(r) && fuel(r));
   const serviceItems = items.filter(
     (r) =>
       r.kind === "parts" ||
-      r.kind === "service" ||
+      r.kind === "visit" ||
       r.category === "СТО" ||
       visits.has(r.id),
   );
@@ -735,7 +734,6 @@ export default function Dashboard({
             item={dialog.item}
             remove={dialog.action === "delete"}
             close={close}
-            onWrite={save}
             onDelete={remove}
           />
         ))}

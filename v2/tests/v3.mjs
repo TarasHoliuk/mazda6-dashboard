@@ -130,6 +130,19 @@ try {
   assert.equal((await ledger(vehicle)).items[2].status,"На звірку");
   await login(bob);
   assert.equal((await ledger(bobCar)).items.length,1);
+  await db.exec("reset role");
+  const legacy={...sample,id:randomUUID(),category:"СТО",kind:"service",comments:["keep"]};
+  await login(alice);
+  await write(vehicle,legacy);
+  const beforeUpgrade=await ledger(vehicle);
+  await db.exec("reset role");
+  await db.exec(await file("v4"));
+  await login(alice);
+  const upgraded=await ledger(vehicle);
+  assert.deepEqual(upgraded.items,beforeUpgrade.items.map(e=>e.kind==="service"?{...e,kind:"visit",version:e.version+1}:e));
+  assert.deepEqual(upgraded.services.filter(v=>beforeUpgrade.services.some(b=>b.expense_id===v.expense_id)),beforeUpgrade.services);
+  assert.deepEqual(upgraded.services.find(v=>v.expense_id===legacy.id).comments,["keep"]);
+  await fail(write(vehicle,{...legacy,id:randomUUID()}),"23514");
   console.log("PASS relational upgrade, rollback, isolation, CRUD, validation, concurrency and visit links");
 } catch (e) {
   console.error(e.message,e.where,e.detail,e.position);

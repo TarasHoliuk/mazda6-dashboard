@@ -9,7 +9,6 @@ import {
   IconButton,
   Menu,
   MenuItem,
-  TextField,
 } from "@mui/material";
 import type { Expense } from "./types";
 
@@ -30,10 +29,10 @@ export function RowActions({
     <div className="row-actions">
       <Button
         size="small"
-        className={item.comments?.length ? "has-comment" : ""}
+        disabled={!item.comments?.length}
         onClick={() => choose("comment")}
       >
-        Коментар{item.comments?.length ? " •" : ""}
+        Коментар
       </Button>
       <IconButton
         aria-haspopup="menu"
@@ -61,37 +60,22 @@ export function RowActions({
 export function RecordDialog({
   item,
   remove,
-  onWrite,
   onDelete,
   close,
 }: {
   item: Expense;
   remove: boolean;
-  onWrite: (event: Expense) => Promise<void>;
   onDelete: (event: Expense) => Promise<void>;
   close: () => void;
 }) {
   const list = item.comments ?? item.visit?.comments ?? [];
-  const [editing, setEditing] = useState(!list.length);
-  const [value, setValue] = useState(list.join("\n"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const comments = value
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const invalid = comments.length > 100 || comments.some((s) => s.length > 4000);
   async function submit() {
     if (busy) return;
     setBusy(true);
     try {
-      if (remove) await onDelete(item);
-      else
-        await onWrite({
-          ...item,
-          comments,
-          visit: item.visit ? { ...item.visit, comments } : null,
-        });
+      await onDelete(item);
       close();
     } catch (e) {
       setError(
@@ -123,25 +107,6 @@ export function RecordDialog({
             {item.visit ? ", роботами та запчастинами" : ""}. Відновити його в
             застосунку буде неможливо.
           </p>
-        ) : editing ? (
-          <TextField
-            label="Коментар"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            multiline
-            fullWidth
-            autoFocus
-            minRows={3}
-            maxRows={10}
-            margin="normal"
-            disabled={busy}
-            error={invalid}
-            helperText={
-              invalid
-                ? "До 100 рядків по 4 000 символів."
-                : "Кожен рядок стане окремим пунктом."
-            }
-          />
         ) : (
           <ul style={{ overflowWrap: "anywhere" }}>
             {list.map((line, i) => (
@@ -155,7 +120,7 @@ export function RecordDialog({
         <Button disabled={busy} onClick={close}>
           {remove ? "Скасувати" : "Закрити"}
         </Button>
-        {remove ? (
+        {remove && (
           <Button
             variant="contained"
             color="error"
@@ -163,18 +128,6 @@ export function RecordDialog({
             onClick={submit}
           >
             Видалити
-          </Button>
-        ) : editing ? (
-          <Button
-            variant="contained"
-            disabled={busy || invalid || (!list.length && !comments.length)}
-            onClick={submit}
-          >
-            {!comments.length && list.length ? "Видалити коментар" : "Зберегти"}
-          </Button>
-        ) : (
-          <Button variant="contained" onClick={() => setEditing(true)}>
-            Редагувати
           </Button>
         )}
       </DialogActions>

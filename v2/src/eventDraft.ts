@@ -5,7 +5,6 @@ export const eventKinds = {
   fuel: "Заправка",
   parts: "Придбання запчастин",
   visit: "Візит на СТО",
-  service: "Запис СТО",
 } satisfies Record<Expense["kind"], string>;
 
 export function newPart() {

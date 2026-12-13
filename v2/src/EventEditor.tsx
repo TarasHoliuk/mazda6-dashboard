@@ -357,7 +357,7 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
                   {format(event.paid / event.liters)} ₴/л
                 </Typography>
               )}
-            {(fuel || visit || d.kind === "service" || d.odometer !== "") &&
+            {(fuel || visit || d.odometer !== "") &&
               amount("odometer", "Пробіг, км", d.odometer, (odometer) =>
                 update({ odometer }),
               )}

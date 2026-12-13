@@ -36,8 +36,6 @@ export function startDraft(initial?: Expense) {
     odometer: asText(initial?.odometer_km ?? visit?.odometer_km),
     service: visit?.service ?? "",
     description: visit?.description ?? "",
-    laborTotal: asText(visit?.labor_total_uah),
-    partsTotal: asText(visit?.parts_total_uah),
     labor: (visit?.labor ?? []).map((row) => ({
       name: row.name,
       amount: asText(row.amount_uah),
@@ -162,20 +160,50 @@ export function parseDraft(d: Draft, initial?: Expense) {
       : [];
   let details: Visit | null = null;
   if (visit) {
-    const laborTotal = numberField("laborTotal", d.laborTotal);
-    const partsTotal = numberField("partsTotal", d.partsTotal);
-    if (paid != null && Number.isFinite(paid)) {
-      if (laborTotal != null && laborTotal > paid)
-        errors.laborTotal = "Більше за загальну суму";
-      if (partsTotal != null && partsTotal > paid)
-        errors.partsTotal = "Більше за загальну суму";
+    const labor = d.labor.map((row, i) => ({
+      name: stringField(`labor-${i}-name`, row.name),
+      amount_uah: numberField(`labor-${i}-amount`, row.amount),
+    }));
+    // Missing prices are not zeros. Preserve an existing invoice subtotal if
+    // its unpriced breakdown has not changed, e.g. when editing a comment.
+    type Line = { amount_uah: number | null };
+    function subtotal(
+      lines: Line[],
+      previous?: Line[],
+      original?: number | null,
+    ) {
+      const priced = lines.flatMap((x) =>
+        x.amount_uah == null || !Number.isFinite(x.amount_uah)
+          ? []
+          : [x.amount_uah],
+      );
       if (
-        laborTotal != null &&
-        partsTotal != null &&
-        Number.isFinite(laborTotal + partsTotal) &&
-        cents(laborTotal) + cents(partsTotal) !== cents(paid)
+        original != null &&
+        (!lines.length || priced.length !== lines.length) &&
+        previous?.length === lines.length &&
+        previous.every((x, i) => x.amount_uah === lines[i].amount_uah)
       )
-        errors.paid = "Сума робіт і запчастин має дорівнювати сумі візиту";
+        return original;
+      return priced.length
+        ? priced.reduce((sum, n) => sum + cents(n), 0) / 100
+        : null;
+    }
+    const old = initial?.visit;
+    const laborTotal = subtotal(labor, old?.labor, old?.labor_total_uah);
+    const partsTotal = subtotal(parts, old?.parts, old?.parts_total_uah);
+    const accounted = cents(laborTotal ?? 0) + cents(partsTotal ?? 0);
+    const complete =
+      (laborTotal != null && partsTotal != null) ||
+      (labor.length + parts.length > 0 &&
+        [...labor, ...parts].every((x) => x.amount_uah != null));
+    if (
+      paid != null &&
+      (accounted > cents(paid) ||
+        (accounted > 0 && complete && cents(paid) !== accounted))
+    ) {
+      errors.paid = complete
+        ? "Сума робіт і запчастин має дорівнювати сумі візиту"
+        : "Вартість позицій перевищує суму візиту";
     }
     details = {
       expense_id: d.id,
@@ -187,10 +215,7 @@ export function parseDraft(d: Draft, initial?: Expense) {
       labor_total_uah: laborTotal,
       parts_total_uah: partsTotal,
       parts,
-      labor: d.labor.map((row, i) => ({
-        name: stringField(`labor-${i}-name`, row.name),
-        amount_uah: numberField(`labor-${i}-amount`, row.amount),
-      })),
+      labor,
       comments,
     };
   }

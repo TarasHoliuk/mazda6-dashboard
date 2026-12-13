@@ -1,3 +1,4 @@
+import CalendarField from "./CalendarField";
 import { useRef, useState, type FormEvent } from "react";
 import {
   Alert,
@@ -266,14 +267,13 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
                   </Button>
                 </Stack>
               ) : (
-                <TextField
-                  {...field("date")}
-                  required
-                  type="date"
+                <CalendarField
                   label="Дата"
+                  required
                   value={d.date}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  onChange={(e) => update({ date: e.target.value })}
+                  onBlur={field("date").onBlur}
+                  helperText={field("date").helperText}
+                  change={(date) => update({ date })}
                 />
               )}
             </Box>
@@ -372,20 +372,6 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
                   value={d.description}
                   onChange={(e) => update({ description: e.target.value })}
                 />
-                <Box sx={grid}>
-                  {amount(
-                    "laborTotal",
-                    "Роботи, ₴",
-                    d.laborTotal,
-                    (laborTotal) => update({ laborTotal }),
-                  )}
-                  {amount(
-                    "partsTotal",
-                    "Запчастини, ₴",
-                    d.partsTotal,
-                    (partsTotal) => update({ partsTotal }),
-                  )}
-                </Box>
                 <Divider />
                 <Typography fontWeight={700}>Роботи</Typography>
                 {d.labor.map((row, i) => (
@@ -523,6 +509,31 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
                 </Button>
                 <Divider />
               </>
+            )}
+            {event.visit && (
+              <Stack spacing={1}>
+                <Box sx={smallGrid} aria-live="polite">
+                  <TextField
+                    size="small"
+                    label="Роботи, ₴"
+                    value={format(event.visit.labor_total_uah ?? 0)}
+                    slotProps={{ input: { readOnly: true } }}
+                  />
+                  <TextField
+                    size="small"
+                    label="Запчастини, ₴"
+                    value={format(event.visit.parts_total_uah ?? 0)}
+                    slotProps={{ input: { readOnly: true } }}
+                  />
+                </Box>
+                {[...event.visit.labor, ...event.visit.parts].some(
+                  (x) => x.amount_uah == null,
+                ) && (
+                  <Typography variant="caption">
+                    Є позиції без ціни. Для них враховано лише відомі суми.
+                  </Typography>
+                )}
+              </Stack>
             )}
             <Autocomplete
               multiple

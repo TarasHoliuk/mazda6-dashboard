@@ -76,3 +76,76 @@ for (const byTag of [false, true]) {
 }
 assert.equal(chartColor("Пальне", false), "#e1a332");
 assert.notEqual(chartColor("Моя назва", true), chartColor("Моя назва", false));
+
+import { driving, brands, stationColor, stationName } from "../src/fuel.ts";
+import { Journal, indexRow, hydrate } from "../src/journal.ts";
+assert.equal(stationName("АЗС ОККО"), "OKKO");
+assert.equal(stationColor("укрнафта"), stationColor("UKRNAFTA"));
+assert.equal(
+  new Set(brands.map(([name]) => stationColor(name))).size,
+  brands.length,
+);
+const readings = [0, 1, 2].map((i) => ({
+  kind: "fuel",
+  date: "2025-01-0" + (i + 1),
+  odometer_km: 4000 + i * 100,
+  liters: 6 + i,
+  status: "Підтверджено",
+}));
+assert.equal(driving(readings, 900).km, 200);
+assert.equal(driving(readings, 900).rate, 7.5);
+assert.equal(driving(readings, 900, "2025-01-02").rate, 8);
+assert.equal(driving(readings, 900, "", "2025-01-01").km, null);
+assert.equal(driving(readings.slice(0, 1), 500).rate, 1.2);
+const raw = {
+  id: "sample",
+  version: 1,
+  kind: "visit",
+  expense_tags: [],
+  service_visits: [{ service: "Workshop" }],
+};
+const row = indexRow(raw);
+const detail = {
+  id: "sample",
+  version: 1,
+  title: "Test",
+  expense_comments: [
+    { ord: 2, body: "b" },
+    { ord: 1, body: "a" },
+  ],
+  expense_parts: [],
+  service_visits: { service_labor: [{ ord: 1, name: "Check" }] },
+};
+assert.deepEqual(hydrate(row, detail).comments, ["a", "b"]);
+assert.throws(() => hydrate(row, { ...detail, version: 2 }));
+let calls = 0;
+const stub = {
+  from() {
+    return this;
+  },
+  select() {
+    return this;
+  },
+  eq() {
+    return this;
+  },
+  in() {
+    return this;
+  },
+  limit(n) {
+    assert.equal(n, 50);
+    calls++;
+    return Promise.resolve({ data: [detail] });
+  },
+};
+const journal = new Journal(stub);
+const request = journal.page("v", [row]);
+assert.equal(request, journal.page("v", [row]));
+assert.equal((await request)[0].visit.labor[0].name, "Check");
+await journal.page("v", [row]);
+assert.equal(calls, 1);
+await journal.page("other", [row]);
+journal.clear();
+await journal.page("v", [row]);
+assert.equal(calls, 3);
+assert.throws(() => journal.page("v", Array(51).fill(row)));

@@ -1,3 +1,6 @@
+import { JournalRows } from "./JournalRows";
+import type { Journal } from "./journal";
+import { driving, stationColor, stationName } from "./fuel";
 import { inRange, spendingBreakdown, unique } from "./breakdown";
 import CalendarField from "./CalendarField";
 import { Fragment, useState, useEffect, useRef } from "react";
@@ -27,15 +30,17 @@ const paid = (x: Expense) =>
   x.status === "Підтверджено" || /^За оцінкою\s/.test(x.status);
 const fuel = (x: Expense) => x.category === "Пальне" && (x.liters ?? 0) > 0;
 const station = (x: Expense) =>
-  x.station ||
-  (
-    [x.title, ...x.tags, x.note]
-      .join(" ")
-      .match(/OKKO|ОККО|UKRNAFTA|УКРНАФТА/i)?.[0] || "Не вказано"
-  )
-    .toUpperCase()
-    .replace("ОККО", "OKKO")
-    .replace("УКРНАФТА", "UKRNAFTA");
+  stationName(
+    x.station ||
+      (
+        [x.title, ...x.tags, x.note]
+          .join(" ")
+          .match(/OKKO|ОККО|UKRNAFTA|УКРНАФТА/i)?.[0] || "Не вказано"
+      )
+        .toUpperCase()
+        .replace("ОККО", "OKKO")
+        .replace("УКРНАФТА", "UKRNAFTA"),
+  );
 // Keep ISO keys for chronological sorting. Format calendar dates in UTC
 // so a device's time zone cannot shift a payment to the previous day.
 const monthName = new Intl.DateTimeFormat("uk-UA", {
@@ -104,16 +109,42 @@ function Bars({
 }) {
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   return points.length ? (
-    <BarChart
-      height={250}
-      skipAnimation={reduced}
-      grid={{ horizontal: true }}
-      borderRadius={4}
-      xAxis={[
-        { height: 42, scaleType: "band", data: points.map((p) => p.label) },
-      ]}
-      series={[{ label, data: points.map((p) => p.value), color: "#158264" }]}
-    />
+    <>
+      <div className="station-key">
+        {points.map((p) => (
+          <span key={p.label}>
+            <i style={{ background: stationColor(p.label) }} />
+            {p.label}
+          </span>
+        ))}
+      </div>
+      <BarChart
+        hideLegend
+        height={250}
+        skipAnimation={reduced}
+        grid={{ horizontal: true }}
+        borderRadius={4}
+        xAxis={[
+          {
+            height: 42,
+            scaleType: "band",
+            data: points.map((p) => p.label),
+            colorMap: {
+              type: "ordinal",
+              colors: points.map((p) => stationColor(p.label)),
+              values: points.map((p) => p.label),
+            },
+          },
+        ]}
+        series={[
+          {
+            label,
+            data: points.map((p) => p.value),
+            valueFormatter: (v) => format(v) + " ₴/л",
+          },
+        ]}
+      />
+    </>
   ) : (
     <p>Немає даних</p>
   );
@@ -170,6 +201,9 @@ type Filter = {
   defaultValue?: string;
 };
 interface Props {
+  journal: Journal | null;
+  revision: number;
+  refresh: () => void;
   car: Vehicle;
   tab: number;
   setTab: (index: number) => void;
@@ -178,6 +212,9 @@ interface Props {
   onDelete: (event: Expense) => Promise<void>;
 }
 export default function Dashboard({
+  journal,
+  revision,
+  refresh,
   car,
   tab,
   setTab,
@@ -310,12 +347,13 @@ export default function Dashboard({
             value: r.paid! / r.liters!,
           }))
       : [];
-  const whole = fills.reduce((s, r) => s + (r.liters ?? 0), 0);
-  const [km] = drive;
+  const trip = driving(items, drive[0], active["Від"], active["До"]);
   const metrics =
     tab === 1
       ? [
           ["Заправок", rows.length],
+          ["Відстань, км", trip.km?.toLocaleString("uk-UA") ?? "—"],
+          ["Витрата, л/100 км", format(trip.rate)],
           ["Обсяг, л", format(liters)],
           ["Сплачено, ₴", format(total)],
           ["Середня, ₴/л", format(liters ? total / liters : null)],
@@ -439,6 +477,27 @@ export default function Dashboard({
             </Paper>
           ))}
         </div>
+        {tab === 1 && (
+          <p className="driving-note">
+            {trip.km == null ? (
+              "Для розрахунку потрібні два показники пробігу зі зростанням на різні дати за вибраний період."
+            ) : (
+              <>
+                {trip.fallback ? (
+                  "Відстань за весь час володіння вказана вручну."
+                ) : (
+                  <>
+                    За одометром від {displayDate(trip.start!)} до{" "}
+                    {displayDate(trip.end!)}.
+                  </>
+                )}{" "}
+                {trip.rate == null
+                  ? "Немає заправок для оцінки."
+                  : "Оцінка за придбаними літрами на всіх АЗС."}
+              </>
+            )}
+          </p>
+        )}
         {tab < 2 && (
           <div className="charts">
             <Paper className="card">
@@ -574,24 +633,6 @@ export default function Dashboard({
             </Paper>
           </div>
         )}
-        {tab === 1 && (
-          <Paper className="card">
-            <h3>Витрата за весь період володіння</h3>
-            <dl className="filters">
-              {["Відстань, км", "Бак, л"].map((label, i) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{drive[i]?.toLocaleString("uk-UA") ?? "—"}</dd>
-                </div>
-              ))}
-            </dl>
-            <p>
-              {Number.isFinite(km) && km > 0 && whole > 0
-                ? `За придбаним пальним — ${format((whole / km) * 100)} л/100 км`
-                : "Недостатньо даних для розрахунку."}
-            </p>
-          </Paper>
-        )}
         <h3>
           {["Операції", "Історія заправок", "Історія обслуговування"][tab]}
         </h3>
@@ -639,32 +680,56 @@ export default function Dashboard({
                     }
                   </th>
                 ))}
-                <th scope="col">Дії</th>
+                {["Коментар", "Редагувати", "Видалити"].map((label) => (
+                  <th
+                    className="action-cell"
+                    key={label}
+                    scope="col"
+                    aria-label={label}
+                  />
+                ))}
               </tr>
             </thead>
-            <tbody>
-              {mapped.map(({ r, v, cells }) => (
-                <Fragment key={r.id}>
-                  <tr>
-                    {cells.map((value, i) => (
-                      <td key={i} data-label={headers[i]}>
-                        {i === 0
-                          ? displayDate(r.date)
-                          : typeof value === "number"
-                            ? format(value)
-                            : value || "—"}
-                        {i === 1 &&
-                          (v ? (
-                            <Details v={v} />
-                          ) : r.parts?.length ? (
-                            <details>
-                              <summary>Детальніше</summary>
-                              <PartList parts={r.parts} />
-                            </details>
-                          ) : null)}
-                      </td>
-                    ))}
-                    <td data-label="Дії">
+            <JournalRows
+              key={JSON.stringify([
+                tab,
+                active,
+                sort,
+                revision,
+                journal ? null : items.map((r) => [r.id, r.version]),
+              ])}
+              journal={journal}
+              vehicle={car.vehicle_id}
+              rows={mapped}
+              titleSort={sort[0] === 1 && tab !== 1 ? sort[1] : 0}
+              tab={tab}
+              columns={headers.length + 3}
+              refresh={refresh}
+            >
+              {(r, cells) => {
+                const v = r.visit ?? visits.get(r.id);
+                return (
+                  <Fragment key={r.id}>
+                    <tr>
+                      {cells.map((value, i) => (
+                        <td key={i} data-label={headers[i]}>
+                          {i === 0
+                            ? displayDate(r.date)
+                            : typeof value === "number"
+                              ? format(value)
+                              : value || "—"}
+                          {i === 1 &&
+                            (v ? (
+                              <Details v={v} />
+                            ) : r.parts?.length ? (
+                              <details>
+                                <summary>Детальніше</summary>
+                                <PartList parts={r.parts} />
+                              </details>
+                            ) : null)}
+                        </td>
+                      ))}
+
                       <RowActions
                         item={r}
                         onAction={(action) =>
@@ -674,11 +739,11 @@ export default function Dashboard({
                           })
                         }
                       />
-                    </td>
-                  </tr>
-                </Fragment>
-              ))}
-            </tbody>
+                    </tr>
+                  </Fragment>
+                );
+              }}
+            </JournalRows>
           </table>
           {!rows.length && (
             <p className="empty">За цими фільтрами записів немає.</p>

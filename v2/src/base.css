@@ -48,8 +48,7 @@ header,
 .actions,
 .vehicle,
 .mobile-sort,
-.legend > div,
-.row-actions {
+.legend > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -361,16 +360,6 @@ td:last-child,
 th:last-child {
   text-align: right;
 }
-.row-actions {
-  gap: 0;
-  justify-content: flex-end;
-  white-space: nowrap;
-}
-.row-actions .MuiButton-root {
-  font-size: 13px;
-  font-weight: 680;
-  padding-inline: 7px;
-}
 details {
   margin-top: 6px;
   font-size: 13px;
@@ -533,23 +522,6 @@ details[open] > :not(summary) {
   td small {
     grid-column: 1/-1;
     text-align: left;
-  }
-  td[data-label="Дії"] {
-    display: flex;
-    justify-content: flex-end;
-    border-top: 1px solid var(--edge);
-    margin-top: 8px;
-    padding: 6px 0 0;
-  }
-  td[data-label="Дії"]:before {
-    display: none;
-  }
-  .row-actions {
-    gap: 8px;
-  }
-  .row-actions .MuiButton-root,
-  .row-actions .MuiIconButton-root {
-    min-height: 40px;
   }
 }
 @media (max-width: 740px) {

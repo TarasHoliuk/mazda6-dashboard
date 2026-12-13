@@ -7,8 +7,7 @@ import {
   DialogContent,
   DialogActions,
   IconButton,
-  Menu,
-  MenuItem,
+  Tooltip,
 } from "@mui/material";
 import type { Expense } from "./types";
 
@@ -20,40 +19,54 @@ export function RowActions({
   item: Expense;
   onAction: (action: Action) => void;
 }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const choose = (action: Action) => {
-    setAnchor(null);
-    onAction(action);
-  };
+  const actions: [Action, string, string][] = [
+    [
+      "comment",
+      "Коментар",
+      "M20 14a3 3 0 0 1-3 3H9l-5 4V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z M8 9h8 M8 12.5h5",
+    ],
+    ["edit", "Редагувати", "M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4"],
+    [
+      "delete",
+      "Видалити",
+      "M3 6h18 M9 6V3h6v3 M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14 M10 10v7 M14 10v7",
+    ],
+  ];
   return (
-    <div className="row-actions">
-      <Button
-        size="small"
-        disabled={!item.comments?.length}
-        onClick={() => choose("comment")}
-      >
-        Коментар
-      </Button>
-      <IconButton
-        aria-haspopup="menu"
-        aria-expanded={!!anchor}
-        aria-label={"Дії для " + item.title}
-        onClick={(e) => setAnchor(e.currentTarget)}
-      >
-        ⋯
-      </IconButton>
-      {anchor && (
-        <Menu open anchorEl={anchor} onClose={() => setAnchor(null)}>
-          <MenuItem onClick={() => choose("edit")}>Редагувати</MenuItem>
-          <MenuItem
-            sx={{ color: "error.main" }}
-            onClick={() => choose("delete")}
-          >
-            Видалити
-          </MenuItem>
-        </Menu>
-      )}
-    </div>
+    <>
+      {actions.map(([action, label, path]) => {
+        const disabled = action === "comment" && !item.comments.length;
+        return (
+          <td key={action} className="action-cell">
+            <Tooltip title={disabled ? "Коментаря немає" : label}>
+              <span style={{ display: "inline-flex" }}>
+                <IconButton
+                  aria-label={label + " — " + item.title}
+                  disabled={disabled}
+                  className={"row-" + action}
+                  size="small"
+                  onClick={() => onAction(action)}
+                >
+                  <svg
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d={path} />
+                  </svg>
+                </IconButton>
+              </span>
+            </Tooltip>
+          </td>
+        );
+      })}
+    </>
   );
 }
 

@@ -64,7 +64,7 @@ header {
   flex: none;
   width: 40px;
   height: 40px;
-  background: url("/mark.svg") center/contain no-repeat;
+  background: url("/brand/icon.svg") center/contain no-repeat;
   animation: enter 0.45s var(--ease);
 }
 .MuiButtonBase-root.MuiButton-root,

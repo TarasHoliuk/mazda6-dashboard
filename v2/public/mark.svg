@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <title>Пробіг</title>
+  <title>Відмітка</title>
   <rect width="64" height="64" rx="17" fill="#193675"/>
   <circle cx="46" cy="17" r="6" fill="#76ffde"/>
   <path d="M9 49 23 16h14l-4 9h-4l-10 24zM25 49l8-19h10l-8 19zM41 49l8-19 6 19z" fill="#e7fbff"/>

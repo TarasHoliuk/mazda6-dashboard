@@ -1,3 +1,4 @@
+import { Journal } from "./journal";
 import { persistEvent } from "./expenses";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,6 +10,8 @@ import {
   CssBaseline,
   IconButton,
   Tab,
+  type TabProps,
+  Tooltip,
   Tabs,
   useMediaQuery,
   ThemeProvider,
@@ -233,17 +236,21 @@ function App() {
   );
 }
 
+function NavigationTab({ showTip, ...props }: TabProps & { showTip: boolean }) {
+  return (
+    <Tooltip title={showTip ? props["aria-label"] : ""} placement="right">
+      <Tab {...props} />
+    </Tooltip>
+  );
+}
 function Brand() {
   return (
-    <a
-      className="brand"
-      href="#expenses"
-      aria-label="Пробіг — Витрати"
-      title="Витрати"
-    >
-      <span className="mark" aria-hidden="true" />
-      <h1>Пробіг</h1>
-    </a>
+    <Tooltip title="Витрати" placement="right">
+      <a className="brand" href="#expenses" aria-label="Пробіг — Витрати">
+        <span className="mark" aria-hidden="true" />
+        <h1>Пробіг</h1>
+      </a>
+    </Tooltip>
   );
 }
 function Garage({
@@ -279,11 +286,14 @@ function Garage({
   const [add, setAdd] = useState(0);
   const [saving, setSaving] = useState(false);
   const request = useRef(0);
+  const [journal] = useState(() => (client ? new Journal(client) : null));
+  const [revision, bump] = useState(0);
+  const lastLoad = useRef(0);
   const car = cars?.find((v) => v.vehicle_id === selected) ?? cars?.[0];
   useEffect(() => {
     setAdd(0);
   }, [car?.vehicle_id]);
-  async function load(afterWrite = false) {
+  async function load(afterWrite = false, vehicle = selected) {
     const seq = ++request.current;
     setError("");
     try {
@@ -292,13 +302,15 @@ function Garage({
         if (seq === request.current) setCars([sample]);
         return;
       }
-      if (!client) throw new Error();
-      const { data, error } = await client
-        .from("auto_ledgers")
-        .select("vehicle_id,vehicle_name,ledger")
-        .order("vehicle_name");
-      if (error || !data) throw new Error();
-      if (seq === request.current) setCars(data as Vehicle[]);
+      if (!journal) throw new Error();
+      const data = await journal.cars(vehicle);
+      if (seq === request.current) {
+        journal.clear();
+        setCars(data);
+        select(vehicle);
+        lastLoad.current = Date.now();
+        bump((n) => n + 1);
+      }
     } catch {
       if (seq === request.current)
         setError(
@@ -312,14 +324,23 @@ function Garage({
     void load();
     return () => {
       request.current++;
+      journal?.clear();
     };
   }, []);
+  useEffect(() => {
+    if (!journal) return;
+    function revalidate() {
+      if (!document.hidden && !saving && Date.now() - lastLoad.current > 300000)
+        void load(false, selected);
+    }
+    window.addEventListener("focus", revalidate);
+    return () => window.removeEventListener("focus", revalidate);
+  }, [journal, selected, saving]);
   async function create(args: VehicleInput) {
     if (!client) throw new Error();
     const { data, error } = await client.rpc("create_vehicle", args);
     if (error) throw error;
-    select(data);
-    await load(true);
+    await load(true, data);
   }
   async function mutate(event: Expense, remove = false) {
     if (!car || saving)
@@ -360,25 +381,31 @@ function Garage({
       <header>
         <Brand />
         {desktop && (
-          <IconButton
-            className="toggle-nav"
-            aria-label={toggleLabel}
-            title={toggleLabel}
-            aria-expanded={!compact}
-            aria-controls="journal-nav"
-            onClick={toggleNav}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                d={compact ? "M6 3l5 5-5 5" : "M10 3L5 8l5 5"}
-                stroke="currentColor"
-                strokeWidth="2"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </IconButton>
+          <Tooltip title={toggleLabel} placement="right">
+            <IconButton
+              className="toggle-nav"
+              aria-label={toggleLabel}
+              aria-expanded={!compact}
+              aria-controls="journal-nav"
+              onClick={toggleNav}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <path
+                  d={compact ? "M6 3l5 5-5 5" : "M10 3L5 8l5 5"}
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </IconButton>
+          </Tooltip>
         )}
         <nav id="journal-nav" className="journal-nav" aria-label="Навігація">
           <Tabs
@@ -388,11 +415,11 @@ function Garage({
             aria-label="Розділи журналу"
           >
             {sections.map((label) => (
-              <Tab
+              <NavigationTab
+                showTip={desktop && compact}
                 key={label}
                 label={<span>{label}</span>}
                 aria-label={label}
-                title={label}
               />
             ))}
           </Tabs>
@@ -408,28 +435,29 @@ function Garage({
               Додати запис
             </Button>
           )}
-          <Button
-            className="profile"
-            href="#profile"
-            aria-label="Профіль"
-            title="Профіль"
-            aria-current={profile ? "page" : undefined}
-            disabled={saving}
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              aria-hidden="true"
+          <Tooltip title="Профіль" placement={desktop ? "right" : "bottom"}>
+            <Button
+              className="profile"
+              href="#profile"
+              aria-label="Профіль"
+              aria-current={profile ? "page" : undefined}
+              disabled={saving}
             >
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21v-1a8 6 0 0 1 16 0v1" />
-            </svg>
-            <span>Профіль</span>
-          </Button>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21v-1a8 6 0 0 1 16 0v1" />
+              </svg>
+              <span>Профіль</span>
+            </Button>
+          </Tooltip>
         </div>
       </header>
       {alert}
@@ -453,7 +481,7 @@ function Garage({
               <select
                 disabled={saving}
                 value={car.vehicle_id}
-                onChange={(e) => select(e.target.value)}
+                onChange={(e) => void load(false, e.target.value)}
               >
                 {cars.map((c) => (
                   <option key={c.vehicle_id} value={c.vehicle_id}>
@@ -468,6 +496,9 @@ function Garage({
             car={car}
             tab={tab}
             setTab={openTab}
+            journal={journal}
+            revision={revision}
+            refresh={() => void load()}
             addRequest={add}
             onWrite={(event) => mutate(event)}
             onDelete={(event) => mutate(event, true)}
@@ -479,6 +510,28 @@ function Garage({
 }
 
 const theme = createTheme({
+  components: {
+    MuiTooltip: {
+      defaultProps: {
+        arrow: true,
+        disableInteractive: true,
+        enterDelay: 90,
+        enterNextDelay: 25,
+        leaveDelay: 30,
+      },
+      styleOverrides: {
+        tooltip: {
+          backgroundColor: "#172745",
+          padding: "7px 11px",
+          borderRadius: 9,
+          fontSize: 13,
+          fontWeight: 600,
+          boxShadow: "0 5px 16px #10214030",
+        },
+        arrow: { color: "#172745" },
+      },
+    },
+  },
   palette: {
     primary: { main: "#264dcc" },
     secondary: { main: "#3854ac" },

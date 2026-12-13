@@ -221,6 +221,18 @@ try {
     grant usage on schema storage to authenticated,anon;
     grant select,insert,update,delete on storage.objects to authenticated,anon;`);
   await db.exec(await file("v8"));
+  await db.exec(await file("v9"));
+  await login(alice);
+  for (const plate of ["00AA1234","28AA1234","AA123AА","---","AA1234ЖЯ","T1AB12345"])
+    await fail(saveCar(null,0,{...spec,plate}),"22023");
+  for (const vin of ["ABCD123456789123X","ABCDE1234567","ABCDI234567891234"])
+    await fail(saveCar(null,0,{...spec,vin}),"22023");
+  let rev=1;
+  for (const [plate,canonical] of [["АА 1234-ВК","AA1234BK"],["Т1 АН 0880","T1AH0880"],["27 AA 1234","27AA1234"],["DI1234ZA","DI1234ZA"],[null,null]]) {
+    await saveCar(replacement,rev++,{...spec,plate,vin:"ABCDE234567891234"});
+    assert.equal((await run("select plate from public.vehicles where vehicle_id=$1",replacement))[0].plate,canonical);
+  }
+  console.log("PASS VIN and permanent, EV and transit plates");
   const batch=(rows,n=0)=>run("select public.import_events($1,$2,$3::jsonb) as n",replacement,n,JSON.stringify(rows));
   const upload=key=>run("insert into storage.objects values ('vehicle-photos',$1)",key);
   const cover=alice+"/"+replacement+"/cover.webp";
@@ -244,7 +256,7 @@ try {
   assert.equal((await batch([sample,reading,pump]))[0].n,3);
   await fail(batch([sample]),"PT409");
   await fail(batch(Array(501).fill(sample),3),"22023");
-  await dropCar(replacement,1,3);
+  await dropCar(replacement,rev,3);
   assert.equal((await run("delete from storage.objects returning name"))[0].name,cover);
   console.log("PASS atomic import, size, conflict, storage RLS and cleanup");
   console.log("PASS delete vehicle: cascade, legacy, isolation, stale confirmation, last vehicle");

@@ -216,3 +216,13 @@ assert.match(
   odometerWarning({ ...editKm, odometer_km: 380 }, kmRows, sameKm),
   /28 .*410 км/,
 );
+
+import { validPlate, validVin, plateValue } from "../src/carIds.ts";
+assert.equal(plateValue("вс–1234 ах"), "BC1234AX");
+for (const p of ["", "АА 1234 ВК", "ED1234ZA", "T0AA0123", "Т9 АХ 0123", "01-АВ-0001", "27AA1234"])
+  assert.ok(validPlate(p), p);
+for (const p of ["---", "AA123BK", "AA12345BK", "28AA0001", "T1ЖЖ0000", "AB12AB34"])
+  assert.ok(!validPlate(p), p);
+assert.ok(validVin("") && validVin("abcde234567891234"));
+for (const v of ["ABCDE2345678912345", "ABCDE23456789123", "ABCDE23456789123A", ...["I","O","Q","А"].map(c=>c+"BCDE234567891234")])
+  assert.ok(!validVin(v), v);

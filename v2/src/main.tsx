@@ -500,7 +500,10 @@ function Garage({
               <IconButton
                 aria-label="Додати запис"
                 className="add-event"
-                onClick={() => setAdd((n) => n + 1)}
+                onClick={() => {
+                  if (profile || tab === 3) openTab(0);
+                  setAdd((n) => n + 1);
+                }}
                 disabled={saving}
               >
                 <svg

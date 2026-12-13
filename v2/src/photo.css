@@ -1,0 +1,54 @@
+.car-cover .cover-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88px;
+  border: 1px dashed var(--edge);
+  border-radius: 14px;
+  color: var(--accent);
+  background: linear-gradient(140deg, var(--tint), var(--paper));
+}
+.car-cover .cover-empty:hover {
+  border-color: var(--accent);
+}
+.cover-image,
+.cover-preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--tint);
+}
+.cover-image {
+  aspect-ratio: 16 / 9;
+}
+.cover-image img,
+.cover-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cover-preview img {
+  height: auto;
+  max-height: 56dvh;
+  object-fit: contain;
+}
+.cover-actions {
+  display: flex;
+  gap: 6px;
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+}
+.cover-actions .MuiIconButton-root {
+  width: 42px;
+  height: 42px;
+  background: rgb(9 24 25 / 72%);
+  backdrop-filter: blur(8px);
+  color: white;
+}
+.cover-actions .MuiIconButton-root:is(:hover, :focus-visible) {
+  background: var(--accent);
+  outline: 2px solid white;
+}

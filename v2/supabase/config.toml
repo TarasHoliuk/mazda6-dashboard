@@ -1,0 +1,3 @@
+[functions.drive-sync]
+# The function checks Auth.getUser for users and a separate Vault capability for cron.
+verify_jwt = false

@@ -75,6 +75,7 @@ export function Login({
 }
 
 export function Profile({
+  sync,
   user,
   settings,
   authorize,
@@ -82,6 +83,7 @@ export function Profile({
   logout,
   demo,
 }: AuthProps & {
+  sync: React.ReactNode;
   user: User | null;
   logout: () => void;
   demo: boolean;
@@ -148,6 +150,8 @@ export function Profile({
             <Divider />
           </>
         )}
+        {sync}
+        <Divider />
         <Button onClick={logout} variant="outlined" disabled={busy}>
           {demo ? "Вийти з деморежиму" : "Вийти"}
         </Button>

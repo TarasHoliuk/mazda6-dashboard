@@ -1,3 +1,4 @@
+import Integrations, { finishIntegration } from "./Integrations";
 import { Journal } from "./journal";
 import { persistEvent } from "./expenses";
 import { useEffect, useRef, useState } from "react";
@@ -113,6 +114,28 @@ function App() {
       const provider = sessionStorage.getItem(linkProvider);
       clearLink();
       if (code || denied) history.replaceState(null, "", page.pathname);
+      if (
+        (code || denied) &&
+        /^(drive|chat)-/.test(page.searchParams.get("state") || "")
+      ) {
+        location.hash = "profile";
+        setTab(-1);
+        const { data } = await auth.getSession();
+        setSession(data.session);
+        try {
+          if (!data.session || !client) throw new Error();
+          await finishIntegration(
+            client,
+            data.session.user.id,
+            page.searchParams,
+          );
+        } catch {
+          setMessage(
+            "Сервіс не під’єднано. Перевірте дозвіл і повторіть спробу у профілі.",
+          );
+        }
+        return;
+      }
       if (expected && (code || denied)) {
         location.hash = "profile";
         setTab(-1);
@@ -221,6 +244,7 @@ function App() {
       tab={tab}
       panel={
         <Profile
+          sync={<Integrations client={client} owner={account} />}
           user={session?.user ?? null}
           demo={demo}
           {...authProps}

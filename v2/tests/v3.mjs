@@ -221,6 +221,13 @@ try {
     grant usage on schema storage to authenticated,anon;
     grant select,insert,update,delete on storage.objects to authenticated,anon;`);
   await db.exec(await file("v8"));
+  const migration=await file("v10");
+  await db.exec(migration.slice(migration.indexOf("create table autostat_private.chat_links"),migration.indexOf("-- Dedicated"))+migration.slice(migration.indexOf("-- One snapshot"),migration.indexOf("select cron.schedule")));
+  assert.equal((await run("select * from autostat_private.snapshot($1)",alice)).length,1);
+  assert.equal((await run("select * from autostat_private.snapshot($1)",bob)).length,0);
+  await db.exec("update public.vehicles set active=false");
+  assert.equal((await run("select * from autostat_private.snapshot($1)",alice)).length,0);
+  await db.exec("update public.vehicles set active=true");
   await db.exec(await file("v9"));
   await login(alice);
   for (const plate of ["00AA1234","28AA1234","AA123AА","---","AA1234ЖЯ","T1AB12345"])
@@ -256,6 +263,13 @@ try {
   assert.equal((await batch([sample,reading,pump]))[0].n,3);
   await fail(batch([sample]),"PT409");
   await fail(batch(Array(501).fill(sample),3),"22023");
+  await fail(run("select * from autostat_private.snapshot($1)",alice),"42501");
+  await fail(run("select * from autostat_private.cloud_exports"),"42501");
+  await db.exec("reset role");
+  const exported=(await run("select * from autostat_private.snapshot($1)",alice))[0].items;
+  assert.equal(exported.length,3);
+  assert.equal(exported[0].title,sample.title);
+  await login(alice);
   await dropCar(replacement,rev,3);
   assert.equal((await run("delete from storage.objects returning name"))[0].name,cover);
   console.log("PASS atomic import, size, conflict, storage RLS and cleanup");

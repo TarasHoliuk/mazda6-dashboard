@@ -338,6 +338,32 @@ function Garage({
     window.addEventListener("focus", revalidate);
     return () => window.removeEventListener("focus", revalidate);
   }, [journal, selected, saving]);
+  async function removeVehicle(vehicle: Vehicle) {
+    if (saving) throw new Error("Дочекайтеся збереження змін.");
+    setSaving(true);
+    try {
+      if (!(import.meta.env.DEV && demo)) {
+        if (!client) throw new Error("Сеанс завершено.");
+        const { error } = await client.rpc("delete_vehicle", {
+          p_id: vehicle.vehicle_id,
+          p_revision: vehicle.revision,
+          p_count: vehicle.ledger.items.length,
+        });
+        if (error) throw error;
+      }
+      request.current++;
+      journal?.clear();
+      setCars(
+        (prev) =>
+          prev?.filter((c) => c.vehicle_id !== vehicle.vehicle_id) ?? null,
+      );
+      select((id) => (id === vehicle.vehicle_id ? "" : id));
+      bump((n) => n + 1);
+      if (journal) await load(true);
+    } finally {
+      setSaving(false);
+    }
+  }
   async function saveVehicle(
     next: Vehicle,
     initial?: { date: string; km: number },
@@ -449,7 +475,7 @@ function Garage({
     >
       <header>
         <Brand />
-        {desktop && <span className="app-name">Пробіг</span>}
+
         {desktop && (
           <Tooltip title={toggleLabel} placement="right">
             <IconButton
@@ -588,6 +614,7 @@ function Garage({
             <Cars
               cars={cars}
               save={saveVehicle}
+              remove={removeVehicle}
               onExport={(c) => setExport(c.vehicle_id)}
             />
           )}

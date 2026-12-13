@@ -22,6 +22,7 @@ import "./cars.css";
 type Props = {
   cars: Vehicle[];
   save: (car: Vehicle, initial?: { date: string; km: number }) => Promise<void>;
+  remove: (car: Vehicle) => Promise<void>;
   onExport: (car: Vehicle) => void;
 };
 
@@ -263,7 +264,81 @@ function CarForm({
   );
 }
 
-export default function Cars({ cars, save, onExport }: Props) {
+function DeleteCar({
+  car,
+  close,
+  remove,
+}: {
+  car: Vehicle;
+  close: () => void;
+  remove: Props["remove"];
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await remove(car);
+      close();
+    } catch (e) {
+      setBusy(false);
+      setError(
+        typeof e === "object" && e && "code" in e && e.code === "PT409"
+          ? "Дані авто або журнал змінилися. Оновіть сторінку й перевірте записи."
+          : "Не вдалося підтвердити видалення. Оновіть сторінку й перевірте список авто.",
+      );
+    }
+  }
+  return (
+    <Dialog
+      open
+      maxWidth="xs"
+      fullWidth
+      onClose={busy ? undefined : close}
+      aria-labelledby="delete-car-title"
+      aria-describedby="delete-car-note"
+    >
+      <DialogTitle id="delete-car-title" sx={{ overflowWrap: "anywhere" }}>
+        Видалити {car.vehicle_name}
+        {car.plate ? " · " + car.plate : ""}?
+      </DialogTitle>
+      <DialogContent>
+        <div id="delete-car-note">
+          Разом з авто буде видалено всі записи його журналу (
+          {car.ledger.items.length}), зокрема витрати, заправки, пробіг, історію
+          ТО й коментарі. <strong>Цю дію не можна скасувати.</strong>
+        </div>
+        {error && (
+          <Alert severity="error" sx={{ mt: 2 }}>
+            {error}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions sx={{ p: 2, flexWrap: "wrap", gap: 1 }}>
+        <Button autoFocus disabled={busy} onClick={close}>
+          Скасувати
+        </Button>
+        <Button
+          color="error"
+          variant="contained"
+          disabled={busy || !!error}
+          onClick={confirm}
+          sx={{
+            "&.MuiButton-root.MuiButton-containedError": {
+              backgroundColor: busy || error ? undefined : "#ba2839",
+            },
+          }}
+        >
+          {busy ? "Видалення…" : "Видалити авто"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+export default function Cars({ cars, save, remove, onExport }: Props) {
+  const [deleting, setDeleting] = useState<Vehicle | null>(null);
   const [editing, setEditing] = useState<Vehicle | null>(null);
   return (
     <section className="car-section" aria-labelledby="cars-title">
@@ -339,30 +414,60 @@ export default function Cars({ cars, save, onExport }: Props) {
               <Button variant="outlined" onClick={() => setEditing(car)}>
                 Редагувати
               </Button>
-              <Tooltip title="Експортувати журнал авто">
-                <IconButton
-                  aria-label={"Експортувати журнал авто " + car.vehicle_name}
-                  onClick={() => onExport(car)}
-                >
-                  <svg
-                    width="22"
-                    height="22"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
+              <div style={{ display: "flex", gap: 4 }}>
+                <Tooltip title="Експортувати журнал авто">
+                  <IconButton
+                    aria-label={"Експортувати журнал авто " + car.vehicle_name}
+                    onClick={() => onExport(car)}
                   >
-                    <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
-                  </svg>
-                </IconButton>
-              </Tooltip>
+                    <svg
+                      width="22"
+                      height="22"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+                    </svg>
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Видалити авто">
+                  <IconButton
+                    color="error"
+                    aria-label={"Видалити авто " + car.vehicle_name}
+                    onClick={() => setDeleting(car)}
+                  >
+                    <svg
+                      width="21"
+                      height="21"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6h18 M9 6V3h6v3 M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14 M10 10v7 M14 10v7" />
+                    </svg>
+                  </IconButton>
+                </Tooltip>
+              </div>
             </div>
           </article>
         ))}
       </div>
+      {deleting && (
+        <DeleteCar
+          car={deleting}
+          remove={remove}
+          close={() => setDeleting(null)}
+        />
+      )}
       {editing && (
         <CarForm car={editing} save={save} close={() => setEditing(null)} />
       )}

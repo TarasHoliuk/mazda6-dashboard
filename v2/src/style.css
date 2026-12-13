@@ -11,6 +11,7 @@
   --canvas: #f5f7fb;
   --shape: 9px;
   --rail: 204px;
+  --navy: #101c31;
 }
 body:has(.garage) {
   background: var(--canvas);
@@ -111,7 +112,7 @@ th {
     content: "";
     position: fixed;
     inset: 0 auto 0 0;
-    background: #101c31;
+    background: var(--navy);
     width: var(--rail);
     z-index: 1;
   }
@@ -173,7 +174,7 @@ th {
     left: 0;
     width: 100%;
     padding: 8px 15px calc(8px + env(safe-area-inset-bottom));
-    background: #101c31;
+    background: var(--navy);
   }
   .journal-nav .MuiTab-root {
     flex: 1;
@@ -459,34 +460,53 @@ th {
   --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 10l2-5h12l2 5 2 2v6H2v-6l2-2h16M5 18v2m14-2v2M6 14h2m8 0h2'/%3E%3C/svg%3E");
 }
 .garage > header {
-  background: white;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  margin: 18px 0 24px;
-  border-radius: 18px;
-  box-shadow: 0 3px 16px #17357408;
-  border: 1px solid var(--edge);
-  padding: 14px 20px 0;
+  position: relative;
+  background: var(--navy);
+  color: white;
+  margin: 0 0 24px;
+  padding: 14px 0;
+  min-height: 96px;
   gap: 12px;
+  flex-wrap: wrap;
 }
-.app-name {
-  color: var(--forest);
-  font-size: 25px;
-  font-weight: 850;
-  letter-spacing: -1px;
-  text-decoration: none;
+.garage > header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: 0 0 0 100vw var(--navy);
+  clip-path: inset(0 -100vw);
 }
 .garage .add-event.MuiIconButton-root {
-  color: white;
-  background: var(--accent);
+  color: #10234a;
+  background: #c3deff;
   border-radius: 14px;
   width: 44px;
   height: 44px;
 }
 .garage .add-event.MuiIconButton-root:hover {
-  background: var(--forest);
+  background: white;
+}
+.garage header .brand h1 {
+  color: white;
+}
+@media (min-width: 1120px) {
+  .garage header .actions {
+    order: 2;
+    margin-left: auto;
+  }
+  .garage header .fleet-links {
+    flex: 1;
+    border: 0;
+    font-size: 16px;
+  }
+}
+@media (max-width: 1119px) {
+  .garage header .profile.MuiButtonBase-root {
+    background: #233752;
+    color: white;
+    border-color: #415778;
+  }
 }
 .fleet-links {
   flex: 1 0 100%;
@@ -495,9 +515,9 @@ th {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
-  border-top: 1px solid var(--edge);
+  border-top: 1px solid #32445e;
   padding: 10px 0;
-  color: var(--muted);
+  color: #b2c5de;
   font-size: 14px;
 }
 .fleet-links button,
@@ -519,7 +539,7 @@ th {
 }
 .fleet-links button[aria-pressed="true"],
 .fleet-links button:hover {
-  color: var(--accent);
+  color: white;
 }
 .garage .vehicle {
   margin: 0 0 16px;
@@ -539,8 +559,8 @@ th {
 }
 @media (max-width: 740px) {
   .garage > header {
-    padding: 10px 12px 0;
-    margin: 10px 0 16px;
+    padding: 10px 0 0;
+    margin: 0 0 16px;
     gap: 8px;
   }
   .garage header .profile.MuiButtonBase-root {

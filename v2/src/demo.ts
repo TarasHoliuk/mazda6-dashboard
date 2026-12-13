@@ -100,7 +100,7 @@ const visit: Visit = {
   labor: [{ name: "Заміна оливи", amount_uah: 750 }],
   comments: stop.comments,
 };
-add("2025-10-23", "service", "СТО", "Діагностика", 540);
+
 const demo: Vehicle = {
   vehicle_name: "Mazda 6",
   vehicle_id: crypto.randomUUID(),

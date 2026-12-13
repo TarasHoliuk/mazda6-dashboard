@@ -1,3 +1,4 @@
+import { plateValue, validPlate, validVin } from "./carIds";
 import { useState, type FormEvent } from "react";
 import {
   Alert,
@@ -98,9 +99,12 @@ function CarForm({
   if (needName && !model) errors.model = "Укажіть модель";
   if (year && (!/^\d{4}$/.test(year) || +year < 1886 || +year > maxYear))
     errors.year = "Від 1886 до " + maxYear;
-  if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin))
-    errors.vin = "17 цифр або латинських літер без I, O і Q";
-  if (draft.plate.trim().length > 20) errors.plate = "До 20 символів";
+  const samePlate = draft.plate === car.plate;
+  if (vin !== car.vin && !validVin(vin))
+    errors.vin = "Потрібно 17 символів без I, O, Q. Останні 4 — цифри.";
+  if (!samePlate && !validPlate(draft.plate))
+    errors.plate =
+      "Перевірте номер. Наприклад, АА 1234 ВК, 11 АА 1234 або Т1 АА 1234.";
   if (
     tank &&
     (!/^\d{1,6}(?:\.\d{1,3})?$/.test(tank) || +tank <= 0 || +tank > 10000)
@@ -131,12 +135,14 @@ function CarForm({
         onChange={(e) =>
           update(
             key,
-            key === "vin" ? e.target.value.toUpperCase() : e.target.value,
+            key === "vin" || key === "plate"
+              ? e.target.value.toUpperCase()
+              : e.target.value,
           )
         }
         slotProps={{
           htmlInput: {
-            maxLength,
+            maxLength: key === "vin" || key === "plate" ? undefined : maxLength,
             inputMode:
               key === "tank"
                 ? "decimal"
@@ -147,7 +153,14 @@ function CarForm({
         }}
         onBlur={() => setSeen((prev) => new Set(prev).add(key))}
         error={!!message}
-        helperText={message}
+        helperText={
+          message ??
+          (key === "plate"
+            ? "АА 1234 ВК, 11 АА 1234 або Т1 АА 1234"
+            : key === "vin"
+              ? "17 символів латиницею та цифрами"
+              : undefined)
+        }
       />
     );
   }
@@ -171,7 +184,7 @@ function CarForm({
           make: make || null,
           model: model || null,
           vin: vin || null,
-          plate: draft.plate.trim().toUpperCase() || null,
+          plate: (samePlate ? car.plate : plateValue(draft.plate)) || null,
           year: year ? +year : null,
           tank_l: tank ? +tank : null,
           active,

@@ -399,11 +399,11 @@ function Garage({
 
 const theme = createTheme({
   palette: {
-    primary: { main: "#116951" },
+    primary: { main: "#264dcc" },
     secondary: { main: "#3854ac" },
-    background: { default: "#f4f6f5", paper: "#ffffff" },
+    background: { default: "#f5f7fb", paper: "#ffffff" },
   },
-  shape: { borderRadius: 16 },
+  shape: { borderRadius: 9 },
   typography: {
     fontFamily: '"Manrope Variable", system-ui, sans-serif',
     button: { textTransform: "none", fontWeight: 700 },

@@ -455,3 +455,118 @@ th {
   margin-top: 12px;
   justify-content: center;
 }
+.journal-nav .MuiTab-root:nth-child(4) {
+  --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 10l2-5h12l2 5 2 2v6H2v-6l2-2h16M5 18v2m14-2v2M6 14h2m8 0h2'/%3E%3C/svg%3E");
+}
+.garage > header {
+  background: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 18px 0 24px;
+  border-radius: 18px;
+  box-shadow: 0 3px 16px #17357408;
+  border: 1px solid var(--edge);
+  padding: 14px 20px 0;
+  gap: 12px;
+}
+.app-name {
+  color: var(--forest);
+  font-size: 25px;
+  font-weight: 850;
+  letter-spacing: -1px;
+  text-decoration: none;
+}
+.garage .add-event.MuiIconButton-root {
+  color: white;
+  background: var(--accent);
+  border-radius: 14px;
+  width: 44px;
+  height: 44px;
+}
+.garage .add-event.MuiIconButton-root:hover {
+  background: var(--forest);
+}
+.fleet-links {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  border-top: 1px solid var(--edge);
+  padding: 10px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.fleet-links button,
+.fleet-links a {
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  color: inherit;
+  padding: 3px 0;
+  font: inherit;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.fleet-links button + button:before {
+  content: "·";
+  margin-right: 10px;
+  color: #8395ad;
+}
+.fleet-links button[aria-pressed="true"],
+.fleet-links button:hover {
+  color: var(--accent);
+}
+.garage .vehicle {
+  margin: 0 0 16px;
+  width: 100%;
+  min-height: 38px;
+}
+.garage .vehicle h2 {
+  font-size: 24px;
+}
+.car-label {
+  display: block;
+  margin-top: 4px;
+  max-width: 17ch;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 740px) {
+  .garage > header {
+    padding: 10px 12px 0;
+    margin: 10px 0 16px;
+    gap: 8px;
+  }
+  .garage header .profile.MuiButtonBase-root {
+    min-width: 40px;
+    padding: 8px;
+  }
+  .garage .journal-nav .MuiTab-root {
+    min-width: 0;
+    padding: 8px 0;
+    font-size: 12px;
+    flex-direction: column;
+  }
+  .garage .journal-nav .MuiTabs-root {
+    padding-inline: 4px;
+  }
+  .garage .vehicle h2 {
+    font-size: 21px;
+  }
+  .garage header .brand h1 {
+    font-size: 20px;
+  }
+  .garage .brand .mark {
+    width: 30px;
+    height: 30px;
+  }
+  .garage header .brand {
+    gap: 6px;
+  }
+}

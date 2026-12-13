@@ -168,3 +168,51 @@ for (const kind of ["fuel", "mileage"])
       { ...readingResult.event, kind },
     ).errors.kind,
   );
+
+import { odometerWarning } from "../src/odometer.ts";
+const readingAt = (id, kind, date, odometer_km) => ({
+  ...readingResult.event,
+  id,
+  kind,
+  date,
+  odometer_km,
+});
+const priorKm = readingAt("first", "fuel", "2024-02-28", 410);
+const sameKm = readingAt("same", "visit", day, 430);
+const nextKm = readingAt("next", "mileage", "2024-03-01", 490);
+const kmRows = [
+  nextKm,
+  readingAt("partial", "visit", "2024-02", 980),
+  sameKm,
+  priorKm,
+  readingAt("none", "fuel", "2024-03-02", null),
+];
+for (const kind of ["mileage", "fuel", "visit"]) {
+  const warning = (km) =>
+    odometerWarning(readingAt("new", kind, day, km), kmRows);
+  assert.match(warning(420), /29 .*430 км/);
+  assert.match(warning(491), /1 .*490 км/);
+  assert.equal(warning(430), "");
+  assert.equal(warning(490), "");
+  assert.equal(warning(null), "");
+}
+const editKm = { ...sameKm, odometer_km: 420 };
+assert.equal(odometerWarning(editKm, kmRows), "");
+assert.match(odometerWarning(editKm, kmRows, sameKm), /зменшуєте.*430 км/);
+assert.match(
+  odometerWarning({ ...editKm, date: "2024-03-02" }, kmRows, sameKm),
+  /490 км/,
+);
+assert.equal(
+  odometerWarning({ ...editKm, date: "2024-02" }, kmRows, sameKm),
+  "",
+);
+assert.match(
+  odometerWarning({ ...editKm, odometer_km: 0 }, kmRows),
+  /28 .*410 км/,
+);
+
+assert.match(
+  odometerWarning({ ...editKm, odometer_km: 380 }, kmRows, sameKm),
+  /28 .*410 км/,
+);

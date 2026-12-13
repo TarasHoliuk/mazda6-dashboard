@@ -1,4 +1,5 @@
 export interface Expense {
+  vehicleId?: string;
   id: string;
   kind: "expense" | "fuel" | "parts" | "visit" | "mileage";
   version: number;
@@ -42,6 +43,14 @@ export interface Ledger {
   drive: number[];
 }
 export interface Vehicle {
+  make?: string | null;
+  model?: string | null;
+  year?: number | null;
+  plate?: string | null;
+  vin?: string | null;
+  tank_l?: number | null;
+  active?: boolean;
+  revision?: number;
   vehicle_id: string;
   vehicle_name: string;
   ledger: Ledger;

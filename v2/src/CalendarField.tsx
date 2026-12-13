@@ -1,10 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { IconButton, Tooltip, type IconButtonProps } from "@mui/material";
+import { forwardRef, useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
 import "dayjs/locale/uk";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { ukUA } from "@mui/x-date-pickers/locales";
+
+const CalendarAction = forwardRef<
+  HTMLButtonElement,
+  IconButtonProps & { ownerState?: unknown }
+>(({ title, ownerState, ...props }, ref) => (
+  <Tooltip title={title || props["aria-label"] || "Календар"}>
+    <IconButton {...props} ref={ref} />
+  </Tooltip>
+));
 
 interface Props {
   label: string;
@@ -48,6 +58,13 @@ export default function CalendarField({
       }}
     >
       <DatePicker
+        slots={{
+          openPickerButton: CalendarAction,
+          clearButton: CalendarAction,
+          previousIconButton: CalendarAction,
+          nextIconButton: CalendarAction,
+          switchViewButton: CalendarAction,
+        }}
         label={label}
         format="DD.MM.YYYY"
         enableAccessibleFieldDOMStructure={false}

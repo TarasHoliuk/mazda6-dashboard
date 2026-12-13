@@ -1,3 +1,5 @@
+import { forwardRef, type ComponentPropsWithoutRef } from "react";
+import { Tooltip } from "@mui/material";
 import CalendarField from "./CalendarField";
 import { useRef, useState, type FormEvent } from "react";
 import {
@@ -25,6 +27,22 @@ import {
   type Draft,
 } from "./eventDraft";
 import type { Expense, Vehicle } from "./types";
+
+const ClearControl = forwardRef<
+  HTMLButtonElement,
+  ComponentPropsWithoutRef<"button">
+>(({ title, ...props }, ref) => (
+  <Tooltip title="Очистити">
+    <button {...props} type="button" ref={ref} />
+  </Tooltip>
+));
+const clearSlot = {
+  clearIndicator: {
+    component: ClearControl,
+    title: undefined,
+    "aria-label": "Очистити",
+  },
+};
 
 type Props = {
   car: Vehicle;
@@ -97,6 +115,7 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
   ) {
     return (
       <Autocomplete
+        slotProps={clearSlot}
         freeSolo
         size="small"
         options={unique(options)}
@@ -536,6 +555,7 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
               </Stack>
             )}
             <Autocomplete
+              slotProps={clearSlot}
               multiple
               freeSolo
               filterSelectedOptions

@@ -108,6 +108,16 @@ function Cover({ client, owner, car }: Props) {
         /object not found/i.test(error.message)
       )
         return null;
+      // Binary downloads leave the Storage error body on the original Response.
+      if ("originalError" in error && error.originalError instanceof Response) {
+        const response = error.originalError;
+        if (response.status === 404) return null;
+        if (response.status === 400) {
+          const detail = await response.json().catch(() => null);
+          if (String(detail?.statusCode) === "404" || detail?.code === "NoSuchKey")
+            return null;
+        }
+      }
       throw error;
     }
     load()

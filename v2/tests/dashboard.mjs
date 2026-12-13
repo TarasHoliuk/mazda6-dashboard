@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { inRange, spendingBreakdown } from "../src/breakdown.ts";
+import { chartColor, inRange, spendingBreakdown } from "../src/breakdown.ts";
 import { startDraft, parseDraft, newPart } from "../src/eventDraft.ts";
 
 const day = "2024-02-29";
@@ -30,7 +30,7 @@ for (const { label, value } of tagged.cats) {
   assert.equal(stacked, Math.round(value * 100));
 }
 assert.deepEqual(spendingBreakdown(rows, false).cats, [
-  { label: "A", value: 11.02 },
+  { label: "A", value: 11.02, color: chartColor("A", false) },
 ]);
 
 const d = {
@@ -60,3 +60,19 @@ assert.deepEqual(parseDraft(d).errors, {});
 console.log(
   "PASS inclusive dates, tag allocation, visit subtotals and invoice overrides",
 );
+for (const byTag of [false, true]) {
+  const sampleRow = {
+    date: day,
+    paid: 10,
+    category: "Моя назва",
+    tags: ["Моя назва"],
+  };
+  const before = spendingBreakdown([sampleRow], byTag).cats[0].color;
+  const after = spendingBreakdown([...rows, sampleRow], byTag).cats.find(
+    (x) => x.label === "Моя назва",
+  );
+  assert.equal(after.color, before);
+  assert.equal(chartColor(" МОЯ НАЗВА ", byTag), before);
+}
+assert.equal(chartColor("Пальне", false), "#e1a332");
+assert.notEqual(chartColor("Моя назва", true), chartColor("Моя назва", false));

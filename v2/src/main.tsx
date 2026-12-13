@@ -7,6 +7,10 @@ import {
   Button,
   Container,
   CssBaseline,
+  IconButton,
+  Tab,
+  Tabs,
+  useMediaQuery,
   ThemeProvider,
   createTheme,
 } from "@mui/material";
@@ -23,6 +27,16 @@ import {
 import type { Expense, Vehicle } from "./types";
 import "./style.css";
 
+const sections = ["Витрати", "Пальне", "ТО"];
+const routes = ["#expenses", "#fuel", "#service"];
+function currentTab() {
+  return location.hash === "#profile"
+    ? -1
+    : Math.max(0, routes.indexOf(location.hash));
+}
+function openTab(index: number) {
+  location.hash = routes[index];
+}
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const page = new URL(window.location.href);
@@ -67,9 +81,12 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [settings, setSettings] = useState<AuthSettings | null>(null);
-  const [profile, setProfile] = useState(location.hash === "#profile");
+  const [tab, setTab] = useState(currentTab);
   useEffect(() => {
-    const navigate = () => setProfile(location.hash === "#profile");
+    const navigate = () => {
+      setTab(currentTab());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
@@ -92,7 +109,7 @@ function App() {
       if (code || denied) history.replaceState(null, "", page.pathname);
       if (expected && (code || denied)) {
         location.hash = "profile";
-        setProfile(true);
+        setTab(-1);
       }
       if (denied) throw new Error();
       if (code) {
@@ -174,7 +191,7 @@ function App() {
       setMessage("");
       clearLink();
       history.replaceState(null, "", page.pathname);
-      setProfile(false);
+      setTab(0);
     } catch {
       setMessage(
         "Не вдалося завершити сеанс. Перевірте з’єднання й спробуйте ще раз.",
@@ -194,7 +211,7 @@ function App() {
   return account ? (
     <Garage
       key={account}
-      profile={profile}
+      tab={tab}
       panel={
         <Profile
           user={session?.user ?? null}
@@ -218,21 +235,44 @@ function App() {
 
 function Brand() {
   return (
-    <div className="brand">
+    <a
+      className="brand"
+      href="#expenses"
+      aria-label="Пробіг — Витрати"
+      title="Витрати"
+    >
       <span className="mark" aria-hidden="true" />
       <h1>Пробіг</h1>
-    </div>
+    </a>
   );
 }
 function Garage({
-  profile,
+  tab,
   panel,
   alert,
 }: {
-  profile: boolean;
+  tab: number;
   panel: React.ReactNode;
   alert: React.ReactNode;
 }) {
+  const profile = tab === -1;
+  const desktop = useMediaQuery("(min-width:1120px)");
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem("probih.compact") === "1";
+    } catch {
+      return false;
+    }
+  });
+  function toggleNav() {
+    setCompact(!compact);
+    try {
+      localStorage.setItem("probih.compact", compact ? "0" : "1");
+    } catch {
+      /* Storage may be disabled. */
+    }
+  }
+  const toggleLabel = compact ? "Розгорнути панель" : "Згорнути панель";
   const [cars, setCars] = useState<Vehicle[] | null>(null);
   const [selected, select] = useState("");
   const [error, setError] = useState("");
@@ -242,7 +282,7 @@ function Garage({
   const car = cars?.find((v) => v.vehicle_id === selected) ?? cars?.[0];
   useEffect(() => {
     setAdd(0);
-  }, [profile, car?.vehicle_id]);
+  }, [car?.vehicle_id]);
   async function load(afterWrite = false) {
     const seq = ++request.current;
     setError("");
@@ -300,7 +340,12 @@ function Garage({
         return;
       }
       if (!client) throw new Error("Сеанс завершено.");
-      const { error } = await persistEvent(client, car.vehicle_id, event, remove);
+      const { error } = await persistEvent(
+        client,
+        car.vehicle_id,
+        event,
+        remove,
+      );
       if (error) throw new Error(dbError(error.code || ""));
       await load(true);
     } finally {
@@ -308,54 +353,88 @@ function Garage({
     }
   }
   return (
-    <Container maxWidth="lg" className="garage">
+    <Container
+      maxWidth="lg"
+      className={compact && desktop ? "garage compact" : "garage"}
+    >
       <header>
         <Brand />
+        {desktop && (
+          <IconButton
+            className="toggle-nav"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-expanded={!compact}
+            aria-controls="journal-nav"
+            onClick={toggleNav}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d={compact ? "M6 3l5 5-5 5" : "M10 3L5 8l5 5"}
+                stroke="currentColor"
+                strokeWidth="2"
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </IconButton>
+        )}
+        <nav id="journal-nav" className="journal-nav" aria-label="Навігація">
+          <Tabs
+            value={profile ? false : tab}
+            onChange={(_, index) => openTab(index)}
+            orientation={desktop ? "vertical" : "horizontal"}
+            aria-label="Розділи журналу"
+          >
+            {sections.map((label) => (
+              <Tab
+                key={label}
+                label={<span>{label}</span>}
+                aria-label={label}
+                title={label}
+              />
+            ))}
+          </Tabs>
+        </nav>
         <div className="actions">
-          {profile ? (
-            <Button className="to-log" href="#">
-              До журналу
+          {!profile && car && !error && (
+            <Button
+              variant="contained"
+              className="add-event"
+              onClick={() => setAdd((n) => n + 1)}
+              disabled={saving}
+            >
+              Додати запис
             </Button>
-          ) : (
-            <>
-              {car && !error && (
-                <Button
-                  variant="contained"
-                  className="add-event"
-                  onClick={() => setAdd((n) => n + 1)}
-                  disabled={saving}
-                >
-                  Додати запис
-                </Button>
-              )}
-              <Button
-                className="profile"
-                href="#profile"
-                aria-label="Профіль"
-                disabled={saving}
-              >
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 21v-1a8 6 0 0 1 16 0v1" />
-                </svg>
-                <span>Профіль</span>
-              </Button>
-            </>
           )}
+          <Button
+            className="profile"
+            href="#profile"
+            aria-label="Профіль"
+            title="Профіль"
+            aria-current={profile ? "page" : undefined}
+            disabled={saving}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21v-1a8 6 0 0 1 16 0v1" />
+            </svg>
+            <span>Профіль</span>
+          </Button>
         </div>
       </header>
       {alert}
-      {profile ? (
-        panel
-      ) : error ? (
+      {profile && panel}
+      {profile && (!car || error) ? null : error ? (
         <Alert
           severity="error"
           action={<Button onClick={() => load()}>Повторити</Button>}
@@ -368,7 +447,7 @@ function Garage({
         <Onboarding create={create} />
       ) : (
         <>
-          {cars.length > 1 && (
+          {!profile && cars.length > 1 && (
             <label>
               Автомобіль{" "}
               <select
@@ -387,6 +466,8 @@ function Garage({
           <Dashboard
             key={car.vehicle_id}
             car={car}
+            tab={tab}
+            setTab={openTab}
             addRequest={add}
             onWrite={(event) => mutate(event)}
             onDelete={(event) => mutate(event, true)}

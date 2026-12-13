@@ -39,8 +39,36 @@ export function spendingBreakdown(rows: Expense[], byTag: boolean) {
     (label) => slices.get(label)! > 0,
   );
   const cats = categories.map((label) => ({
+    color: chartColor(label, byTag),
     label,
     value: slices.get(label)! / 100,
   }));
   return { months, monthly, categories, cats };
+}
+
+// Names are the current owner-scoped category/tag keys. Avoid indexing into
+// the filtered series: adding or removing a sibling must never recolor a key.
+const fixedColors = new Map([
+  ["category:пальне", "#e1a332"],
+  ["category:паркування", "#b45c45"],
+  ["category:сто", "#895cb9"],
+  ["category:догляд", "#4468c5"],
+  ["category:аксесуари", "#158264"],
+  ["category:страхування", "#2987a2"],
+  ["category:без категорії", "#738097"],
+  ["tag:без тегів", "#738097"],
+  ["tag:запчастини", "#158264"],
+  ["tag:роботи", "#4468c5"],
+]);
+
+export function chartColor(label: string, byTag: boolean) {
+  const name = label.trim().normalize("NFC").toLocaleLowerCase("uk-UA");
+  const key = (byTag ? "tag:" : "category:") + name;
+  const fixed = fixedColors.get(key);
+  if (fixed) return fixed;
+  let hash = 2166136261;
+  for (const char of key)
+    hash = Math.imul(hash ^ char.codePointAt(0)!, 16777619);
+  const hue = (hash >>> 0) % 360;
+  return `hsl(${hue}, ${54 + ((hash >>> 12) % 20)}%, ${(hue >= 50 && hue < 180 ? 33 : 44) + ((hash >>> 21) % 9)}%)`;
 }

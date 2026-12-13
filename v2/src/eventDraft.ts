@@ -3,6 +3,7 @@ import type { Expense, Visit } from "./types";
 export const eventKinds = {
   expense: "Витрата",
   fuel: "Заправка",
+  mileage: "Пробіг",
   parts: "Придбання запчастин",
   visit: "Візит на СТО",
 } satisfies Record<Expense["kind"], string>;
@@ -117,6 +118,37 @@ export function parseDraft(d: Draft, initial?: Expense) {
       date.startsWith("0000")
     )
       errors.date = "Вкажіть коректну дату";
+  }
+  if (
+    initial &&
+    initial.kind !== d.kind &&
+    (initial.kind === "fuel" ||
+      initial.kind === "mileage" ||
+      d.kind === "mileage")
+  )
+    errors.kind = "Тип запису не можна змінити";
+  if (d.kind === "mileage") {
+    const odometer_km = numberField("odometer", d.odometer, 0);
+    if (odometer_km === null) errors.odometer = required;
+    const event: Expense = {
+      id: d.id,
+      kind: d.kind,
+      version: initial?.version ?? 0,
+      date,
+      odometer_km,
+      title: "Пробіг",
+      category: "",
+      source: "",
+      paid: null,
+      liters: null,
+      station: "",
+      comments: [],
+      tags: [],
+      parts: [],
+      note: "",
+      status: "Підтверджено",
+    };
+    return { event, errors };
   }
   const category =
     d.kind === "expense"

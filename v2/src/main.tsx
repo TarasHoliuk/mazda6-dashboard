@@ -26,7 +26,10 @@ import {
   type AuthSettings,
 } from "./Account";
 import type { Expense, Vehicle } from "./types";
-import Cars from "./Cars";
+import Cars, { ImportButton } from "./Cars";
+import { removeCover } from "./CarPhoto";
+import ImportDialog from "./ImportDialog";
+import { Snackbar } from "@mui/material";
 import ExportDialog from "./ExportDialog";
 import "./style.css";
 
@@ -214,6 +217,7 @@ function App() {
   return account ? (
     <Garage
       key={account}
+      owner={account}
       tab={tab}
       panel={
         <Profile
@@ -252,10 +256,12 @@ function Brand() {
   );
 }
 function Garage({
+  owner,
   tab,
   panel,
   alert,
 }: {
+  owner: string;
   tab: number;
   panel: React.ReactNode;
   alert: React.ReactNode;
@@ -287,6 +293,12 @@ function Garage({
   const [journal] = useState(() => (client ? new Journal(client) : null));
   const [revision, bump] = useState(0);
   const lastLoad = useRef(0);
+  const [importing, setImport] = useState<{
+    id: string;
+    locked: boolean;
+  } | null>(null);
+  const [message, setMessage] = useState("");
+  const [orphan, setOrphan] = useState("");
   const [exportId, setExport] = useState("");
   const exporting = cars?.find((c) => c.vehicle_id === exportId);
   const active = cars?.filter((v) => v.active !== false) ?? [];
@@ -338,6 +350,71 @@ function Garage({
     window.addEventListener("focus", revalidate);
     return () => window.removeEventListener("focus", revalidate);
   }, [journal, selected, saving]);
+  async function cleanup(id: string) {
+    if (!client) return;
+    try {
+      await removeCover(client, owner, id);
+      setOrphan("");
+    } catch {
+      setOrphan(id);
+    }
+  }
+  async function importRecords(car: Vehicle, rows: Expense[]) {
+    if (saving) throw new Error("Зачекайте на завершення збереження.");
+    setSaving(true);
+    try {
+      if (import.meta.env.DEV && demo) {
+        const records = rows.map((r) => ({ ...r, version: 1 }));
+        setCars(
+          (prev) =>
+            prev?.map((v) =>
+              v.vehicle_id !== car.vehicle_id
+                ? v
+                : {
+                    ...v,
+                    ledger: {
+                      ...v.ledger,
+                      items: [...v.ledger.items, ...records],
+                      services: [
+                        ...v.ledger.services,
+                        ...records.flatMap((r) => (r.visit ? [r.visit] : [])),
+                      ],
+                    },
+                  },
+            ) ?? null,
+        );
+        bump((n) => n + 1);
+      } else {
+        if (!client) throw new Error("Сеанс завершено.");
+        const { error } = await client.rpc("import_events", {
+          p_vehicle: car.vehicle_id,
+          p_count: car.ledger.items.length,
+          p_rows: rows.map((r) =>
+            r.kind === "mileage"
+              ? {
+                  id: r.id,
+                  kind: r.kind,
+                  date: r.date,
+                  odometer_km: r.odometer_km,
+                }
+              : r,
+          ),
+        });
+        if (error)
+          throw new Error(
+            error.code === "PT409"
+              ? "Журнал змінився. Оновіть сторінку перед повторним імпортом."
+              : "Не вдалося підтвердити імпорт. Оновіть журнал перед повторною спробою.",
+          );
+        await load(true);
+      }
+      setMessage(
+        "Імпортовано записів — " + rows.length + " · " + car.vehicle_name,
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
   async function removeVehicle(vehicle: Vehicle) {
     if (saving) throw new Error("Дочекайтеся збереження змін.");
     setSaving(true);
@@ -359,7 +436,10 @@ function Garage({
       );
       select((id) => (id === vehicle.vehicle_id ? "" : id));
       bump((n) => n + 1);
-      if (journal) await load(true);
+      if (journal) {
+        await cleanup(vehicle.vehicle_id);
+        await load(true);
+      }
     } finally {
       setSaving(false);
     }
@@ -521,6 +601,16 @@ function Garage({
           </Tabs>
         </nav>
         <div className="actions">
+          {!!cars?.length && !error && (
+            <ImportButton
+              onClick={() =>
+                setImport({
+                  id: car?.vehicle_id ?? cars[0].vehicle_id,
+                  locked: false,
+                })
+              }
+            />
+          )}
           {car && !error && (
             <Tooltip title="Додати запис">
               <IconButton
@@ -599,6 +689,30 @@ function Garage({
       </header>
       {alert}
       {profile && panel}
+      {orphan && (
+        <Alert
+          severity="warning"
+          action={<Button onClick={() => cleanup(orphan)}>Повторити</Button>}
+        >
+          Авто видалено. Не вдалося видалити його фото.
+        </Alert>
+      )}
+      <Snackbar
+        message={message}
+        open={!!message}
+        autoHideDuration={4500}
+        onClose={() => setMessage("")}
+      />
+      {importing && cars && (
+        <ImportDialog
+          cars={cars}
+          selected={importing.id}
+          locked={importing.locked}
+          journal={journal}
+          save={importRecords}
+          close={() => setImport(null)}
+        />
+      )}
       {profile && (!car || error) ? null : error ? (
         <Alert
           severity="error"
@@ -614,6 +728,9 @@ function Garage({
             <Cars
               cars={cars}
               save={saveVehicle}
+              client={client}
+              owner={owner}
+              onImport={(v) => setImport({ id: v.vehicle_id, locked: true })}
               remove={removeVehicle}
               onExport={(c) => setExport(c.vehicle_id)}
             />

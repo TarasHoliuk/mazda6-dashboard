@@ -26,15 +26,6 @@
   border-radius: var(--shape);
   min-width: 0;
 }
-.car-symbol {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  background: var(--tint);
-  color: var(--accent);
-}
 .car-state {
   display: flex;
   align-items: center;
@@ -121,5 +112,33 @@
   .car-fields {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
+  }
+}
+
+.garage header .import-events.MuiIconButton-root {
+  color: #e3edff;
+  background: #223653;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+.garage header .import-events.MuiIconButton-root:hover {
+  background: #324e79;
+}
+.car-tile .car-row:last-child {
+  gap: 6px;
+}
+.car-tile .car-row:last-child .MuiButton-root {
+  padding-inline: 10px;
+}
+@media (max-width: 380px) {
+  .garage header .actions {
+    gap: 4px;
+  }
+  .garage header .MuiIconButton-root.import-events,
+  .garage header .MuiIconButton-root.add-event {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
   }
 }

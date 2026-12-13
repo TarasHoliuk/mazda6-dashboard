@@ -17,10 +17,15 @@ import {
 import dayjs from "dayjs";
 import CalendarField from "./CalendarField";
 import type { Vehicle } from "./types";
+import CarPhoto from "./CarPhoto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import "./cars.css";
 
 type Props = {
   cars: Vehicle[];
+  owner: string;
+  client: SupabaseClient | null;
+  onImport: (car: Vehicle) => void;
   save: (car: Vehicle, initial?: { date: string; km: number }) => Promise<void>;
   remove: (car: Vehicle) => Promise<void>;
   onExport: (car: Vehicle) => void;
@@ -305,7 +310,7 @@ function DeleteCar({
       </DialogTitle>
       <DialogContent>
         <div id="delete-car-note">
-          Разом з авто буде видалено всі записи його журналу (
+          Разом з авто буде видалено його фото та всі записи його журналу (
           {car.ledger.items.length}), зокрема витрати, заправки, пробіг, історію
           ТО й коментарі. <strong>Цю дію не можна скасувати.</strong>
         </div>
@@ -337,7 +342,46 @@ function DeleteCar({
   );
 }
 
-export default function Cars({ cars, save, remove, onExport }: Props) {
+export function ImportButton({
+  onClick,
+  name,
+}: {
+  onClick: () => void;
+  name?: string;
+}) {
+  return (
+    <Tooltip title="Імпортувати записи">
+      <IconButton
+        onClick={onClick}
+        className="import-events"
+        aria-label={"Імпортувати записи" + (name ? " · " + name : "")}
+      >
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" />
+        </svg>
+      </IconButton>
+    </Tooltip>
+  );
+}
+export default function Cars({
+  cars,
+  save,
+  remove,
+  onExport,
+  client,
+  owner,
+  onImport,
+}: Props) {
   const [deleting, setDeleting] = useState<Vehicle | null>(null);
   const [editing, setEditing] = useState<Vehicle | null>(null);
   return (
@@ -362,26 +406,12 @@ export default function Cars({ cars, save, remove, onExport }: Props) {
         {cars.map((car) => (
           <article key={car.vehicle_id} className="car-tile">
             <div className="car-row">
-              <span className="car-symbol">
-                <svg
-                  width="30"
-                  height="30"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 10 6 5.5Q6.2 5 7 5h10q.8 0 1 .5l2 4.5 1 2v5H3v-5l1-2Zm0 0h16M6 13.5h2m8 0h2M4 17v2h2v-2m12 0v2h2v-2" />
-                </svg>
-              </span>
+              <h3 style={{ overflowWrap: "anywhere" }}>{car.vehicle_name}</h3>
               <span className="car-state" data-active={car.active !== false}>
                 {car.active === false ? "Неактивне" : "Активне"}
               </span>
             </div>
-            <h3>{car.vehicle_name}</h3>
+            <CarPhoto client={client} car={car} owner={owner} />
             <dl>
               <div>
                 <dt>Пробіг</dt>
@@ -415,6 +445,10 @@ export default function Cars({ cars, save, remove, onExport }: Props) {
                 Редагувати
               </Button>
               <div style={{ display: "flex", gap: 4 }}>
+                <ImportButton
+                  onClick={() => onImport(car)}
+                  name={car.vehicle_name}
+                />
                 <Tooltip title="Експортувати журнал авто">
                   <IconButton
                     aria-label={"Експортувати журнал авто " + car.vehicle_name}

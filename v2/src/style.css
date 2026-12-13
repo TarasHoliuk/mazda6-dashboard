@@ -345,7 +345,7 @@ th {
   color: var(--muted);
   margin: -4px 0 18px;
 }
-@media (min-width: 741px) and (max-width: 1320px) {
+@media (min-width: 641px) {
   .panel-1 .metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -411,4 +411,47 @@ th {
   .scroll tfoot td::before {
     display: none;
   }
+}
+.panel .scroll {
+  max-height: min(72dvh, 900px);
+  overflow: auto;
+  scroll-padding-top: 54px;
+  scrollbar-color: #aabbd5 transparent;
+}
+.scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #edf3fd;
+  box-shadow: inset 0 -1px #d3dff1;
+}
+.history-switch {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  background: #e6edf9;
+  padding: 4px;
+  border-radius: 14px;
+  margin: 16px 0;
+}
+.history-switch button {
+  border-radius: 10px;
+  color: #435879;
+  font-weight: 650;
+}
+.history-switch [aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #0b24551c;
+  color: #244dcc;
+}
+.vehicle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.station-key {
+  margin-top: 12px;
+  justify-content: center;
 }

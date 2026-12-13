@@ -254,17 +254,27 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
                 size="small"
                 select
                 label="Тип запису"
+                disabled={
+                  initial?.kind === "fuel" || initial?.kind === "mileage"
+                }
                 required
                 value={d.kind}
                 onChange={(e) =>
                   update({ kind: e.target.value as Draft["kind"] })
                 }
               >
-                {Object.entries(eventKinds).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>
-                    {label}
-                  </MenuItem>
-                ))}
+                {Object.entries(eventKinds)
+                  .filter(
+                    ([key]) =>
+                      !initial ||
+                      key !== "mileage" ||
+                      initial.kind === "mileage",
+                  )
+                  .map(([value, label]) => (
+                    <MenuItem key={value} value={value}>
+                      {label}
+                    </MenuItem>
+                  ))}
               </TextField>
               {missingDate && !replaceDate ? (
                 <Stack
@@ -296,295 +306,320 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
                 />
               )}
             </Box>
-            {changingType && (
-              <Alert severity="warning">
-                Після зміни типу поля попереднього типу, які не підходять
-                новому, буде вилучено з запису.
-              </Alert>
-            )}
-            {fuel && (
-              <Box sx={grid}>
-                {choose("station", "АЗС", [
-                  ...items.map((x) => x.station),
-                  "OKKO",
-                  "UKRNAFTA",
-                ])}
-                {amount(
-                  "liters",
-                  "Обсяг, л",
-                  d.liters,
-                  (liters) => update({ liters }),
-                  true,
-                )}
-              </Box>
-            )}
-            {visit &&
-              choose(
-                "service",
-                "Назва СТО",
-                services.map((x) => x.service),
-              )}
-            <TextField
-              {...field("title")}
-              label="Назва"
-              required={!visit && !fuel}
-              value={d.title}
-              multiline
-              maxRows={4}
-              placeholder={
-                fuel
-                  ? "За замовчуванням — назва АЗС"
-                  : visit
-                    ? "За замовчуванням — назва СТО"
-                    : "Введіть назву позиції"
-              }
-              onChange={(e) => update({ title: e.target.value })}
-            />
-            {d.kind === "expense" &&
-              choose("category", "Категорія", [
-                ...items
-                  .map((r) => r.category)
-                  .filter((c) => c !== "СТО" && c !== "Пальне"),
-                "Паркування",
-                "Догляд за авто",
-                "Аксесуари",
-                "Страхування",
-                "Інше",
-              ])}
-            <Box sx={grid}>
-              {amount(
-                "paid",
-                "Сума, ₴",
-                d.paid,
-                (paid) => update({ paid }),
+            {d.kind === "mileage" ? (
+              amount(
+                "odometer",
+                "Пробіг, км",
+                d.odometer,
+                (odometer) => update({ odometer }),
                 true,
-              )}
-              {choose("source", "Джерело платежу", [
-                ...items.map((r) => r.source),
-                "Готівка",
-                "ПриватБанк",
-                "Монобанк",
-              ])}
-            </Box>
-            {fuel &&
-              !!event.liters &&
-              event.paid != null &&
-              event.paid > 0 &&
-              !errors.paid &&
-              !errors.liters && (
-                <Typography color="text.secondary" variant="body2">
-                  {format(event.paid / event.liters)} ₴/л
-                </Typography>
-              )}
-            {(fuel || visit || d.odometer !== "") &&
-              amount("odometer", "Пробіг, км", d.odometer, (odometer) =>
-                update({ odometer }),
-              )}
-            {visit && (
-              <>
+              )
+            ) : (
+              <Stack spacing={2.4}>
+                {changingType && (
+                  <Alert severity="warning">
+                    Після зміни типу поля попереднього типу, які не підходять
+                    новому, буде вилучено з запису.
+                  </Alert>
+                )}
+                {fuel && (
+                  <Box sx={grid}>
+                    {choose("station", "АЗС", [
+                      ...items.map((x) => x.station),
+                      "OKKO",
+                      "UKRNAFTA",
+                    ])}
+                    {amount(
+                      "liters",
+                      "Обсяг, л",
+                      d.liters,
+                      (liters) => update({ liters }),
+                      true,
+                    )}
+                  </Box>
+                )}
+                {visit &&
+                  choose(
+                    "service",
+                    "Назва СТО",
+                    services.map((x) => x.service),
+                  )}
                 <TextField
-                  {...field("description")}
+                  {...field("title")}
+                  label="Назва"
+                  required={!visit && !fuel}
+                  value={d.title}
+                  multiline
+                  maxRows={4}
+                  placeholder={
+                    fuel
+                      ? "За замовчуванням — назва АЗС"
+                      : visit
+                        ? "За замовчуванням — назва СТО"
+                        : "Введіть назву позиції"
+                  }
+                  onChange={(e) => update({ title: e.target.value })}
+                />
+                {d.kind === "expense" &&
+                  choose("category", "Категорія", [
+                    ...items
+                      .map((r) => r.category)
+                      .filter((c) => c !== "СТО" && c !== "Пальне"),
+                    "Паркування",
+                    "Догляд за авто",
+                    "Аксесуари",
+                    "Страхування",
+                    "Інше",
+                  ])}
+                <Box sx={grid}>
+                  {amount(
+                    "paid",
+                    "Сума, ₴",
+                    d.paid,
+                    (paid) => update({ paid }),
+                    true,
+                  )}
+                  {choose("source", "Джерело платежу", [
+                    ...items.map((r) => r.source),
+                    "Готівка",
+                    "ПриватБанк",
+                    "Монобанк",
+                  ])}
+                </Box>
+                {fuel &&
+                  !!event.liters &&
+                  event.paid != null &&
+                  event.paid > 0 &&
+                  !errors.paid &&
+                  !errors.liters && (
+                    <Typography color="text.secondary" variant="body2">
+                      {format(event.paid / event.liters)} ₴/л
+                    </Typography>
+                  )}
+                {(fuel || visit || d.odometer !== "") &&
+                  amount("odometer", "Пробіг, км", d.odometer, (odometer) =>
+                    update({ odometer }),
+                  )}
+                {visit && (
+                  <>
+                    <TextField
+                      {...field("description")}
+                      multiline
+                      minRows={2}
+                      maxRows={8}
+                      label="Опис візиту"
+                      value={d.description}
+                      onChange={(e) => update({ description: e.target.value })}
+                    />
+                    <Divider />
+                    <Typography fontWeight={700}>Роботи</Typography>
+                    {d.labor.map((row, i) => (
+                      <Box
+                        key={i}
+                        sx={{
+                          display: "grid",
+                          gap: 1.2,
+                          gridTemplateColumns: {
+                            xs: "1fr",
+                            sm: "2fr 1fr auto",
+                          },
+                          alignItems: "start",
+                        }}
+                      >
+                        <TextField
+                          {...field(`labor-${i}-name`)}
+                          label="Назва роботи"
+                          required
+                          value={row.name}
+                          onChange={(e) =>
+                            editLabor(i, { name: e.target.value })
+                          }
+                        />
+                        {amount(
+                          `labor-${i}-amount`,
+                          "Вартість, ₴",
+                          row.amount,
+                          (value) => editLabor(i, { amount: value }),
+                        )}
+                        <Button
+                          color="error"
+                          aria-label={`Прибрати роботу ${i + 1}`}
+                          onClick={() =>
+                            update({ labor: d.labor.filter((_, j) => i !== j) })
+                          }
+                        >
+                          Прибрати
+                        </Button>
+                      </Box>
+                    ))}
+                    <Button
+                      variant="outlined"
+                      disabled={d.labor.length >= 200}
+                      onClick={() =>
+                        update({
+                          labor: [...d.labor, { name: "", amount: "" }],
+                        })
+                      }
+                    >
+                      Додати роботу
+                    </Button>
+                  </>
+                )}
+                {(visit || purchase) && (
+                  <>
+                    <Divider />
+                    <Box>
+                      <Typography fontWeight={700}>Запчастини</Typography>
+                      <Typography color="text.secondary" variant="body2">
+                        Список необов’язковий. Позиції входять у загальну суму
+                        запису.
+                      </Typography>
+                    </Box>
+                    {d.parts.map((row, i) => (
+                      <Stack
+                        spacing={2}
+                        key={i}
+                        sx={{
+                          border: "1px solid",
+                          borderColor: "divider",
+                          borderRadius: 1,
+                          p: 1.6,
+                        }}
+                      >
+                        <TextField
+                          {...field(`part-${i}-name`)}
+                          required
+                          label="Назва запчастини"
+                          value={row.name}
+                          onChange={(e) =>
+                            editPart(i, { name: e.target.value })
+                          }
+                        />
+                        <Box sx={smallGrid}>
+                          {amount(
+                            `part-${i}-quantity`,
+                            "Кількість",
+                            row.quantity,
+                            (quantity) => editPart(i, { quantity }),
+                            true,
+                          )}
+                          <TextField
+                            {...field(`part-${i}-unit`)}
+                            required
+                            label="Одиниця"
+                            value={row.unit}
+                            onChange={(e) =>
+                              editPart(i, { unit: e.target.value })
+                            }
+                          />
+                          {amount(
+                            `part-${i}-price`,
+                            "Ціна, ₴",
+                            row.price,
+                            (price) => editPart(i, { price }),
+                          )}
+                          {amount(
+                            `part-${i}-amount`,
+                            "Разом, ₴",
+                            row.amount,
+                            (value) => editPart(i, { amount: value }),
+                            false,
+                            lineTotal(row),
+                          )}
+                        </Box>
+                        <Stack
+                          direction="row"
+                          alignItems="center"
+                          justifyContent="space-between"
+                        >
+                          <Typography variant="caption" color="text.secondary">
+                            {!row.amount &&
+                              lineTotal(row) &&
+                              `За розрахунком — ${lineTotal(row)} ₴`}
+                          </Typography>
+                          <Button
+                            color="error"
+                            size="small"
+                            aria-label={`Прибрати запчастину ${i + 1}`}
+                            onClick={() =>
+                              update({
+                                parts: d.parts.filter((_, j) => j !== i),
+                              })
+                            }
+                          >
+                            Прибрати
+                          </Button>
+                        </Stack>
+                      </Stack>
+                    ))}
+                    <Button
+                      variant="outlined"
+                      disabled={d.parts.length >= 200}
+                      onClick={() => update({ parts: [...d.parts, newPart()] })}
+                    >
+                      Додати запчастину
+                    </Button>
+                    <Divider />
+                  </>
+                )}
+                {event.visit && (
+                  <Stack spacing={1}>
+                    <Box sx={smallGrid} aria-live="polite">
+                      <TextField
+                        size="small"
+                        label="Роботи, ₴"
+                        value={format(event.visit.labor_total_uah ?? 0)}
+                        slotProps={{ input: { readOnly: true } }}
+                      />
+                      <TextField
+                        size="small"
+                        label="Запчастини, ₴"
+                        value={format(event.visit.parts_total_uah ?? 0)}
+                        slotProps={{ input: { readOnly: true } }}
+                      />
+                    </Box>
+                    {[...event.visit.labor, ...event.visit.parts].some(
+                      (x) => x.amount_uah == null,
+                    ) && (
+                      <Typography variant="caption">
+                        Є позиції без ціни. Для них враховано лише відомі суми.
+                      </Typography>
+                    )}
+                  </Stack>
+                )}
+                <Autocomplete
+                  slotProps={clearSlot}
+                  multiple
+                  freeSolo
+                  filterSelectedOptions
+                  size="small"
+                  options={unique(items.flatMap((x) => x.tags))}
+                  value={d.tags}
+                  inputValue={tag}
+                  onInputChange={(_, value) => setTag(value)}
+                  onChange={(_, tags) =>
+                    update({ tags: unique(tags.map((t) => t.trim())) })
+                  }
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      {...field("tags")}
+                      label="Теги"
+                      placeholder="Новий тег + Enter"
+                    />
+                  )}
+                />
+                <TextField
+                  {...field("comment")}
+                  label="Коментар"
                   multiline
                   minRows={2}
                   maxRows={8}
-                  label="Опис візиту"
-                  value={d.description}
-                  onChange={(e) => update({ description: e.target.value })}
+                  value={d.comment}
+                  onChange={(e) => update({ comment: e.target.value })}
                 />
-                <Divider />
-                <Typography fontWeight={700}>Роботи</Typography>
-                {d.labor.map((row, i) => (
-                  <Box
-                    key={i}
-                    sx={{
-                      display: "grid",
-                      gap: 1.2,
-                      gridTemplateColumns: { xs: "1fr", sm: "2fr 1fr auto" },
-                      alignItems: "start",
-                    }}
-                  >
-                    <TextField
-                      {...field(`labor-${i}-name`)}
-                      label="Назва роботи"
-                      required
-                      value={row.name}
-                      onChange={(e) => editLabor(i, { name: e.target.value })}
-                    />
-                    {amount(
-                      `labor-${i}-amount`,
-                      "Вартість, ₴",
-                      row.amount,
-                      (value) => editLabor(i, { amount: value }),
-                    )}
-                    <Button
-                      color="error"
-                      aria-label={`Прибрати роботу ${i + 1}`}
-                      onClick={() =>
-                        update({ labor: d.labor.filter((_, j) => i !== j) })
-                      }
-                    >
-                      Прибрати
-                    </Button>
-                  </Box>
-                ))}
-                <Button
-                  variant="outlined"
-                  disabled={d.labor.length >= 200}
-                  onClick={() =>
-                    update({ labor: [...d.labor, { name: "", amount: "" }] })
-                  }
-                >
-                  Додати роботу
-                </Button>
-              </>
-            )}
-            {(visit || purchase) && (
-              <>
-                <Divider />
-                <Box>
-                  <Typography fontWeight={700}>Запчастини</Typography>
-                  <Typography color="text.secondary" variant="body2">
-                    Список необов’язковий. Позиції входять у загальну суму
-                    запису.
-                  </Typography>
-                </Box>
-                {d.parts.map((row, i) => (
-                  <Stack
-                    spacing={2}
-                    key={i}
-                    sx={{
-                      border: "1px solid",
-                      borderColor: "divider",
-                      borderRadius: 1,
-                      p: 1.6,
-                    }}
-                  >
-                    <TextField
-                      {...field(`part-${i}-name`)}
-                      required
-                      label="Назва запчастини"
-                      value={row.name}
-                      onChange={(e) => editPart(i, { name: e.target.value })}
-                    />
-                    <Box sx={smallGrid}>
-                      {amount(
-                        `part-${i}-quantity`,
-                        "Кількість",
-                        row.quantity,
-                        (quantity) => editPart(i, { quantity }),
-                        true,
-                      )}
-                      <TextField
-                        {...field(`part-${i}-unit`)}
-                        required
-                        label="Одиниця"
-                        value={row.unit}
-                        onChange={(e) => editPart(i, { unit: e.target.value })}
-                      />
-                      {amount(
-                        `part-${i}-price`,
-                        "Ціна, ₴",
-                        row.price,
-                        (price) => editPart(i, { price }),
-                      )}
-                      {amount(
-                        `part-${i}-amount`,
-                        "Разом, ₴",
-                        row.amount,
-                        (value) => editPart(i, { amount: value }),
-                        false,
-                        lineTotal(row),
-                      )}
-                    </Box>
-                    <Stack
-                      direction="row"
-                      alignItems="center"
-                      justifyContent="space-between"
-                    >
-                      <Typography variant="caption" color="text.secondary">
-                        {!row.amount &&
-                          lineTotal(row) &&
-                          `За розрахунком — ${lineTotal(row)} ₴`}
-                      </Typography>
-                      <Button
-                        color="error"
-                        size="small"
-                        aria-label={`Прибрати запчастину ${i + 1}`}
-                        onClick={() =>
-                          update({ parts: d.parts.filter((_, j) => j !== i) })
-                        }
-                      >
-                        Прибрати
-                      </Button>
-                    </Stack>
-                  </Stack>
-                ))}
-                <Button
-                  variant="outlined"
-                  disabled={d.parts.length >= 200}
-                  onClick={() => update({ parts: [...d.parts, newPart()] })}
-                >
-                  Додати запчастину
-                </Button>
-                <Divider />
-              </>
-            )}
-            {event.visit && (
-              <Stack spacing={1}>
-                <Box sx={smallGrid} aria-live="polite">
-                  <TextField
-                    size="small"
-                    label="Роботи, ₴"
-                    value={format(event.visit.labor_total_uah ?? 0)}
-                    slotProps={{ input: { readOnly: true } }}
-                  />
-                  <TextField
-                    size="small"
-                    label="Запчастини, ₴"
-                    value={format(event.visit.parts_total_uah ?? 0)}
-                    slotProps={{ input: { readOnly: true } }}
-                  />
-                </Box>
-                {[...event.visit.labor, ...event.visit.parts].some(
-                  (x) => x.amount_uah == null,
-                ) && (
-                  <Typography variant="caption">
-                    Є позиції без ціни. Для них враховано лише відомі суми.
-                  </Typography>
-                )}
               </Stack>
             )}
-            <Autocomplete
-              slotProps={clearSlot}
-              multiple
-              freeSolo
-              filterSelectedOptions
-              size="small"
-              options={unique(items.flatMap((x) => x.tags))}
-              value={d.tags}
-              inputValue={tag}
-              onInputChange={(_, value) => setTag(value)}
-              onChange={(_, tags) =>
-                update({ tags: unique(tags.map((t) => t.trim())) })
-              }
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  {...field("tags")}
-                  label="Теги"
-                  placeholder="Новий тег + Enter"
-                />
-              )}
-            />
-            <TextField
-              {...field("comment")}
-              label="Коментар"
-              multiline
-              minRows={2}
-              maxRows={8}
-              value={d.comment}
-              onChange={(e) => update({ comment: e.target.value })}
-            />
           </Stack>
         </DialogContent>
         {(failure ||

@@ -1,6 +1,6 @@
 export interface Expense {
   id: string;
-  kind: "expense" | "fuel" | "parts" | "visit";
+  kind: "expense" | "fuel" | "parts" | "visit" | "mileage";
   version: number;
   comments: string[];
   parts: Visit["parts"];

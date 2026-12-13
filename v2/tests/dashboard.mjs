@@ -149,3 +149,22 @@ journal.clear();
 await journal.page("v", [row]);
 assert.equal(calls, 3);
 assert.throws(() => journal.page("v", Array(51).fill(row)));
+
+const readingDraft = {
+  ...startDraft(),
+  kind: "mileage",
+  date: day,
+  odometer: "0",
+};
+const readingResult = parseDraft(readingDraft);
+assert.deepEqual(readingResult.errors, {});
+assert.equal(readingResult.event.paid, null);
+for (const odometer of ["", "-2", "2.5"])
+  assert.ok(parseDraft({ ...readingDraft, odometer }).errors.odometer);
+for (const kind of ["fuel", "mileage"])
+  assert.ok(
+    parseDraft(
+      { ...readingDraft, kind: "expense" },
+      { ...readingResult.event, kind },
+    ).errors.kind,
+  );

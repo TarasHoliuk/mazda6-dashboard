@@ -245,12 +245,10 @@ function NavigationTab({ showTip, ...props }: TabProps & { showTip: boolean }) {
 }
 function Brand() {
   return (
-    <Tooltip title="Витрати" placement="right">
-      <a className="brand" href="#expenses" aria-label="Пробіг — Витрати">
-        <span className="mark" aria-hidden="true" />
-        <h1>Пробіг</h1>
-      </a>
-    </Tooltip>
+    <a className="brand" href="#expenses" aria-label="Пробіг — Витрати">
+      <span className="mark" aria-hidden="true" />
+      <h1>Пробіг</h1>
+    </a>
   );
 }
 function Garage({

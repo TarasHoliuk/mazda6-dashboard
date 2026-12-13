@@ -47,6 +47,16 @@ const monthName = new Intl.DateTimeFormat("uk-UA", {
   month: "short",
   timeZone: "UTC",
 });
+function tooltipDate(value: string) {
+  if (!/^\d{4}-\d{2}(-\d{2})?$/.test(value)) return value;
+  const day = value.length === 10;
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone: "UTC",
+    day: day ? "numeric" : undefined,
+    month: "long",
+    year: "numeric",
+  }).format(new Date(day ? value : value + "-01"));
+}
 function displayDate(value: string) {
   const match = /^(\d{4})-(0[1-9]|1[0-2])(?:-(\d{2}))?$/.exec(value);
   if (!match) return value || "—";
@@ -110,14 +120,6 @@ function Bars({
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   return points.length ? (
     <>
-      <div className="station-key">
-        {points.map((p) => (
-          <span key={p.label}>
-            <i style={{ background: stationColor(p.label) }} />
-            {p.label}
-          </span>
-        ))}
-      </div>
       <BarChart
         hideLegend
         height={250}
@@ -144,6 +146,14 @@ function Bars({
           },
         ]}
       />
+      <div className="station-key">
+        {points.map((p) => (
+          <span key={p.label}>
+            <i style={{ background: stationColor(p.label) }} />
+            {p.label}
+          </span>
+        ))}
+      </div>
     </>
   ) : (
     <p>Немає даних</p>
@@ -222,6 +232,9 @@ export default function Dashboard({
   onWrite,
   onDelete,
 }: Props) {
+  const [hidden, setHidden] = useState([false, false]);
+  const [showMileage, setMileage] = useState(false);
+  const mileage = tab === 1 && showMileage;
   const lastAdd = useRef(addRequest);
   const [dialog, setDialog] = useState<
     { action: Action; item: Expense } | { action: "new" } | null
@@ -238,11 +251,14 @@ export default function Dashboard({
     await onWrite(item);
     setNotice(item.version ? "Зміни збережено" : "Запис додано");
     if (!item.version) {
+      setMileage(item.kind === "mileage");
       const destination =
-        (tab === 1 && item.kind !== "fuel") ||
-        (tab === 2 && !["visit", "parts"].includes(item.kind))
-          ? 0
-          : tab;
+        item.kind === "mileage"
+          ? 1
+          : (tab === 1 && item.kind !== "fuel") ||
+              (tab === 2 && !["visit", "parts"].includes(item.kind))
+            ? 0
+            : tab;
       setTab(destination);
       order([0, -1]);
       setSelections((prev) => prev.map((s, i) => (i === destination ? {} : s)));
@@ -285,7 +301,11 @@ export default function Dashboard({
       r.category === "СТО" ||
       visits.has(r.id),
   );
-  const datasets = [items, fills, serviceItems];
+  const datasets = [
+    items.filter((r) => r.kind !== "mileage"),
+    fills,
+    serviceItems,
+  ];
   const tags: Filter = { title: "Тег", values: (r) => r.tags };
   const filters: Filter[][] = [
     [
@@ -342,7 +362,7 @@ export default function Dashboard({
           .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.paid != null)
           .sort((a, b) => a.date.localeCompare(b.date))
           .map((r) => ({
-            day: displayDate(r.date),
+            day: r.date,
             station: station(r),
             value: r.paid! / r.liters!,
           }))
@@ -362,8 +382,9 @@ export default function Dashboard({
           ["Записів", rows.length],
           ["Сума вибірки, ₴", format(total)],
         ];
-  const headers =
-    tab === 1
+  const headers = mileage
+    ? ["Дата", "Пробіг, км"]
+    : tab === 1
       ? ["Дата", "АЗС", "Сплачено, ₴", "Обсяг, л", "Ціна нетто, ₴/л"]
       : tab === 2
         ? ["Дата", "Запис", "Тип", "Роботи, ₴", "Запчастини, ₴", "Разом, ₴"]
@@ -376,11 +397,18 @@ export default function Dashboard({
             "Статус",
             "Сума, ₴",
           ];
-  const mapped = rows.map((r) => {
+  const tableRows = mileage
+    ? items.filter(
+        (r) =>
+          r.kind === "mileage" && inRange(r.date, active["Від"], active["До"]),
+      )
+    : rows;
+  const mapped = tableRows.map((r) => {
     const v = visits.get(r.id);
     const kind = workType(r);
-    const cells: Cell[] =
-      tab === 1
+    const cells: Cell[] = mileage
+      ? [r.date, r.odometer_km]
+      : tab === 1
         ? [
             r.date,
             station(r),
@@ -424,6 +452,16 @@ export default function Dashboard({
     <>
       <div className="vehicle">
         <h2>{car.vehicle_name}</h2>
+        {tab < 2 && (
+          <Button
+            aria-expanded={!hidden[tab]}
+            onClick={() =>
+              setHidden((old) => old.map((v, i) => (tab === i ? !v : v)))
+            }
+          >
+            {hidden[tab] ? "Показати графіки" : "Сховати графіки"}
+          </Button>
+        )}
       </div>
       <section key={tab} className={`panel panel-${tab}`}>
         <div className="filters">
@@ -498,7 +536,7 @@ export default function Dashboard({
             )}
           </p>
         )}
-        {tab < 2 && (
+        {tab < 2 && !hidden[tab] && (
           <div className="charts">
             <Paper className="card">
               <h3>
@@ -519,8 +557,10 @@ export default function Dashboard({
                         height: 42,
                         scaleType: "point",
                         data: prices.map((_, index) => index),
-                        valueFormatter: (index: number) =>
-                          prices[index]?.day ?? "",
+                        valueFormatter: (index: number, ctx) =>
+                          (ctx.location === "tooltip"
+                            ? tooltipDate
+                            : displayDate)(prices[index]?.day ?? ""),
                       },
                     ]}
                     series={[
@@ -554,7 +594,10 @@ export default function Dashboard({
                       height: 42,
                       scaleType: "band",
                       data: months,
-                      valueFormatter: displayDate,
+                      valueFormatter: (v, ctx) =>
+                        ctx.location === "tooltip"
+                          ? tooltipDate(v)
+                          : displayDate(v),
                     },
                   ]}
                   series={cats.map(({ label, color }) => ({
@@ -633,9 +676,24 @@ export default function Dashboard({
             </Paper>
           </div>
         )}
-        <h3>
-          {["Операції", "Історія заправок", "Історія обслуговування"][tab]}
-        </h3>
+        {tab === 1 ? (
+          <div className="history-switch">
+            {["Історія заправок", "Пробіг"].map((label, i) => (
+              <Button
+                key={label}
+                aria-pressed={mileage === !!i}
+                onClick={() => {
+                  setMileage(!!i);
+                  order([0, -1]);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <h3>{tab === 0 ? "Операції" : "Історія обслуговування"}</h3>
+        )}
         <div className="mobile-sort">
           <label>
             Сортувати за{" "}
@@ -654,7 +712,13 @@ export default function Dashboard({
             {sort[1] === 1 ? "За зростанням ↑" : "За спаданням ↓"}
           </Button>
         </div>
-        <Paper className="scroll" tabIndex={0}>
+        <Paper
+          key={JSON.stringify([tab, mileage, active, sort])}
+          className="scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Журнал записів"
+        >
           <table>
             <thead>
               <tr>
@@ -715,9 +779,11 @@ export default function Dashboard({
                         <td key={i} data-label={headers[i]}>
                           {i === 0
                             ? displayDate(r.date)
-                            : typeof value === "number"
-                              ? format(value)
-                              : value || "—"}
+                            : mileage && typeof value === "number"
+                              ? value.toLocaleString("uk-UA")
+                              : typeof value === "number"
+                                ? format(value)
+                                : value || "—"}
                           {i === 1 &&
                             (v ? (
                               <Details v={v} />
@@ -745,7 +811,7 @@ export default function Dashboard({
               }}
             </JournalRows>
           </table>
-          {!rows.length && (
+          {!tableRows.length && (
             <p className="empty">За цими фільтрами записів немає.</p>
           )}
         </Paper>

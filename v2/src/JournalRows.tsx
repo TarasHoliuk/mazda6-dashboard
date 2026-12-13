@@ -86,7 +86,7 @@ export function JournalRows({
       ([entry]) => {
         if (entry.isIntersecting) setTarget(loaded.length + PAGE);
       },
-      { rootMargin: "0px 0px 250px" },
+      { root: button.closest(".scroll"), rootMargin: "0px 0px 250px" },
     );
     observer.observe(button);
     return () => observer.disconnect();

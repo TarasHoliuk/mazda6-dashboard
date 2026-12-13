@@ -21,17 +21,17 @@ import Dashboard from "./Dashboard";
 import {
   Login,
   Profile,
-  Onboarding,
   providers,
   type Provider,
   type AuthSettings,
-  type VehicleInput,
 } from "./Account";
 import type { Expense, Vehicle } from "./types";
+import Cars from "./Cars";
+import ExportDialog from "./ExportDialog";
 import "./style.css";
 
-const sections = ["Витрати", "Пальне", "ТО"];
-const routes = ["#expenses", "#fuel", "#service"];
+const sections = ["Витрати", "Пальне", "ТО", "Мої авто"];
+const routes = ["#expenses", "#fuel", "#service", "#cars"];
 function currentTab() {
   return location.hash === "#profile"
     ? -1
@@ -287,11 +287,13 @@ function Garage({
   const [journal] = useState(() => (client ? new Journal(client) : null));
   const [revision, bump] = useState(0);
   const lastLoad = useRef(0);
-  const car = cars?.find((v) => v.vehicle_id === selected) ?? cars?.[0];
-  useEffect(() => {
-    setAdd(0);
-  }, [car?.vehicle_id]);
-  async function load(afterWrite = false, vehicle = selected) {
+  const [exportId, setExport] = useState("");
+  const exporting = cars?.find((c) => c.vehicle_id === exportId);
+  const active = cars?.filter((v) => v.active !== false) ?? [];
+  const chosen = active.find((v) => v.vehicle_id === selected);
+  const fleet = chosen ? [chosen] : active;
+  const car = fleet[0];
+  async function load(afterWrite = false) {
     const seq = ++request.current;
     setError("");
     try {
@@ -301,11 +303,13 @@ function Garage({
         return;
       }
       if (!journal) throw new Error();
-      const data = await journal.cars(vehicle);
+      const data = await journal.cars();
       if (seq === request.current) {
         journal.clear();
         setCars(data);
-        select(vehicle);
+        select((id) =>
+          data.some((v) => v.active && v.vehicle_id === id) ? id : "",
+        );
         lastLoad.current = Date.now();
         bump((n) => n + 1);
       }
@@ -329,18 +333,77 @@ function Garage({
     if (!journal) return;
     function revalidate() {
       if (!document.hidden && !saving && Date.now() - lastLoad.current > 300000)
-        void load(false, selected);
+        void load(false);
     }
     window.addEventListener("focus", revalidate);
     return () => window.removeEventListener("focus", revalidate);
   }, [journal, selected, saving]);
-  async function create(args: VehicleInput) {
-    if (!client) throw new Error();
-    const { data, error } = await client.rpc("create_vehicle", args);
-    if (error) throw error;
-    await load(true, data);
+  async function saveVehicle(
+    next: Vehicle,
+    initial?: { date: string; km: number },
+  ) {
+    if (saving) throw new Error("Дочекайтеся збереження");
+    setSaving(true);
+    try {
+      if (import.meta.env.DEV && demo) {
+        const id = next.vehicle_id || crypto.randomUUID();
+        const items: Expense[] = initial
+          ? [
+              {
+                id: crypto.randomUUID(),
+                date: initial.date,
+                kind: "mileage",
+                odometer_km: initial.km,
+                paid: null,
+                status: "Підтверджено",
+                version: 1,
+                title: "Пробіг",
+                category: "",
+                source: "",
+                note: "",
+                comments: [],
+                parts: [],
+                tags: [],
+                liters: null,
+                station: "",
+              },
+            ]
+          : next.ledger.items;
+        setCars((prev) => [
+          ...(prev ?? []).filter((v) => v.vehicle_id !== id),
+          { ...next, vehicle_id: id, ledger: { ...next.ledger, items } },
+        ]);
+        bump((n) => n + 1);
+      } else {
+        if (!client) throw new Error("Сеанс завершено.");
+        const { make, model, year, vin, plate, tank_l, active, vehicle_name } =
+          next;
+        const { error } = await client.rpc("save_vehicle", {
+          p_id: next.vehicle_id || null,
+          p_revision: next.revision ?? 0,
+          p_car: {
+            make,
+            model,
+            year,
+            vin,
+            plate,
+            tank_l,
+            active: active !== false,
+            vehicle_name,
+          },
+          p_initial: initial ?? null,
+        });
+        if (error) throw error;
+        await load(true);
+      }
+      select("");
+    } finally {
+      setSaving(false);
+    }
   }
   async function mutate(event: Expense, remove = false) {
+    const car = active.find((v) => v.vehicle_id === event.vehicleId);
+    const { vehicleId, ...entry } = event;
     if (!car || saving)
       throw new Error("Зачекайте на завершення попередньої дії.");
     setSaving(true);
@@ -351,18 +414,26 @@ function Garage({
           (x) => x.expense_id !== event.id,
         );
         if (!remove) {
-          const { visit, ...item } = event;
+          const { visit, ...item } = entry;
           items.push({ ...item, version: event.version + 1 });
           if (visit) services.push({ ...visit, comments: event.comments });
         }
-        setCars([{ ...car, ledger: { ...car.ledger, items, services } }]);
+        setCars(
+          (prev) =>
+            prev?.map((v) =>
+              v.vehicle_id === vehicleId
+                ? { ...v, ledger: { ...v.ledger, items, services } }
+                : v,
+            ) ?? null,
+        );
+        bump((n) => n + 1);
         return;
       }
       if (!client) throw new Error("Сеанс завершено.");
       const { error } = await persistEvent(
         client,
         car.vehicle_id,
-        event,
+        entry,
         remove,
       );
       if (error) throw new Error(dbError(error.code || ""));
@@ -378,6 +449,7 @@ function Garage({
     >
       <header>
         <Brand />
+        {desktop && <span className="app-name">Пробіг</span>}
         {desktop && (
           <Tooltip title={toggleLabel} placement="right">
             <IconButton
@@ -423,15 +495,28 @@ function Garage({
           </Tabs>
         </nav>
         <div className="actions">
-          {!profile && car && !error && (
-            <Button
-              variant="contained"
-              className="add-event"
-              onClick={() => setAdd((n) => n + 1)}
-              disabled={saving}
-            >
-              Додати запис
-            </Button>
+          {car && !error && (
+            <Tooltip title="Додати запис">
+              <IconButton
+                aria-label="Додати запис"
+                className="add-event"
+                onClick={() => setAdd((n) => n + 1)}
+                disabled={saving}
+              >
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 4v16M4 12h16" />
+                </svg>
+              </IconButton>
+            </Tooltip>
           )}
           <Tooltip title="Профіль" placement={desktop ? "right" : "bottom"}>
             <Button
@@ -457,6 +542,31 @@ function Garage({
             </Button>
           </Tooltip>
         </div>
+        <div className="fleet-links" aria-label="Активні авто">
+          {active.length > 1 && (
+            <button aria-pressed={!chosen} onClick={() => select("")}>
+              Усі авто
+            </button>
+          )}
+          {active.map((v) => (
+            <button
+              key={v.vehicle_id}
+              aria-label={v.vehicle_name + (v.plate ? " " + v.plate : "")}
+              aria-pressed={fleet.length === 1 && fleet[0] === v}
+              onClick={() => {
+                select(v.vehicle_id);
+                if (profile || tab === 3) openTab(0);
+              }}
+            >
+              {v.vehicle_name}
+              {active.filter((o) => o.vehicle_name === v.vehicle_name).length >
+              1
+                ? " · " + (v.plate || v.vehicle_id.slice(0, 6))
+                : ""}
+            </button>
+          ))}
+          {cars && !active.length && <a href="#cars">Немає активних авто</a>}
+        </div>
       </header>
       {alert}
       {profile && panel}
@@ -469,38 +579,38 @@ function Garage({
         </Alert>
       ) : !cars ? (
         <p role="status">Завантаження журналу…</p>
-      ) : !car ? (
-        <Onboarding create={create} />
       ) : (
         <>
-          {!profile && cars.length > 1 && (
-            <label>
-              Автомобіль{" "}
-              <select
-                disabled={saving}
-                value={car.vehicle_id}
-                onChange={(e) => void load(false, e.target.value)}
-              >
-                {cars.map((c) => (
-                  <option key={c.vehicle_id} value={c.vehicle_id}>
-                    {c.vehicle_name}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {(tab === 3 || (!profile && !car)) && (
+            <Cars
+              cars={cars}
+              save={saveVehicle}
+              onExport={(c) => setExport(c.vehicle_id)}
+            />
           )}
-          <Dashboard
-            key={car.vehicle_id}
-            car={car}
-            tab={tab}
-            setTab={openTab}
-            journal={journal}
-            revision={revision}
-            refresh={() => void load()}
-            addRequest={add}
-            onWrite={(event) => mutate(event)}
-            onDelete={(event) => mutate(event, true)}
-          />
+          {exporting && (
+            <ExportDialog
+              car={exporting}
+              journal={journal}
+              close={() => setExport("")}
+            />
+          )}
+          {car && (
+            <div hidden={tab === 3 || profile}>
+              <Dashboard
+                key={JSON.stringify(fleet.map((c) => c.vehicle_id))}
+                fleet={fleet}
+                tab={tab === 3 ? -1 : tab}
+                setTab={openTab}
+                journal={journal}
+                revision={revision}
+                refresh={() => void load()}
+                addRequest={add}
+                onWrite={(event) => mutate(event)}
+                onDelete={(event) => mutate(event, true)}
+              />
+            </div>
+          )}
         </>
       )}
     </Container>

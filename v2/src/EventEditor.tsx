@@ -1,6 +1,7 @@
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import { Tooltip } from "@mui/material";
 import CalendarField from "./CalendarField";
+import { odometerWarning } from "./odometer";
 import { useRef, useState, type FormEvent } from "react";
 import {
   Alert,
@@ -46,6 +47,7 @@ const clearSlot = {
 
 type Props = {
   car: Vehicle;
+  vehiclePicker?: React.ReactNode;
   initial?: Expense;
   onClose: () => void;
   onSave: (event: Expense) => Promise<void>;
@@ -72,7 +74,13 @@ function partialDate(date: string) {
   }).format(new Date(date + "-01T00:00:00Z"));
 }
 
-export default function EventEditor({ car, initial, onClose, onSave }: Props) {
+export default function EventEditor({
+  car,
+  vehiclePicker,
+  initial,
+  onClose,
+  onSave,
+}: Props) {
   const compact = useMediaQuery("(max-width:600px)");
   const form = useRef<HTMLFormElement>(null);
   const [d, setDraft] = useState(() => startDraft(initial));
@@ -82,7 +90,8 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const [replaceDate, setReplaceDate] = useState(false);
-  const [confirmType, setConfirmType] = useState(false);
+  const [pending, setPending] = useState({ vehicle: "", text: "" });
+  const confirmation = pending.vehicle === car.vehicle_id ? pending.text : "";
   const { items, services } = car.ledger;
   const visit = d.kind === "visit";
   const fuel = d.kind === "fuel";
@@ -96,7 +105,7 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
   const update = (patch: Partial<Draft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
     setFailure("");
-    setConfirmType(false);
+    setPending({ vehicle: "", text: "" });
   };
   function field(key: string) {
     const message = (attempted || seen[key]) && errors[key];
@@ -188,8 +197,15 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
       );
       return;
     }
-    if (changingType && !confirmType) {
-      setConfirmType(true);
+    const warning = [
+      changingType && "Підтвердьте зміну типу запису.",
+      odometerWarning(event, items, initial),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    if (warning && confirmation !== warning) {
+      setFailure("");
+      setPending({ vehicle: car.vehicle_id, text: warning });
       return;
     }
     setBusy(true);
@@ -249,6 +265,7 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
             disabled={busy}
             sx={{ border: 0, p: 0, m: 0, minWidth: 0, pt: 1 }}
           >
+            {vehiclePicker}
             <Box sx={grid}>
               <TextField
                 size="small"
@@ -623,16 +640,13 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
           </Stack>
         </DialogContent>
         {(failure ||
-          confirmType ||
+          confirmation ||
           (attempted && Object.keys(errors).length > 0)) && (
           <Alert
-            severity={confirmType ? "warning" : "error"}
+            severity={confirmation && !failure ? "warning" : "error"}
             sx={{ borderRadius: 0 }}
           >
-            {failure ||
-              (confirmType
-                ? "Підтвердьте зміну типу запису."
-                : "Перевірте виділені поля.")}
+            {failure || confirmation || "Перевірте виділені поля."}
           </Alert>
         )}
         <DialogActions sx={{ p: 2 }}>
@@ -642,8 +656,10 @@ export default function EventEditor({ car, initial, onClose, onSave }: Props) {
           <Button disabled={busy} type="submit" variant="contained">
             {busy
               ? "Збереження…"
-              : confirmType
-                ? "Змінити тип і зберегти"
+              : confirmation
+                ? changingType
+                  ? "Змінити тип і зберегти"
+                  : "Підтвердити й зберегти"
                 : "Зберегти"}
           </Button>
         </DialogActions>

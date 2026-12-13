@@ -1,0 +1,125 @@
+.car-section {
+  margin: 20px 0;
+  color: var(--ink);
+}
+.car-row,
+.car-tile dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.car-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  margin-top: 22px;
+}
+.car-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--paper);
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--edge);
+  border-radius: var(--shape);
+  min-width: 0;
+}
+.car-symbol {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--tint);
+  color: var(--accent);
+}
+.car-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.car-state::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.car-state[data-active="true"]::before {
+  background: #15855d;
+}
+.car-tile dl {
+  display: grid;
+  gap: 10px;
+  margin: auto 0 0;
+  font-size: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--edge);
+}
+.car-tile dl > div {
+  gap: 4px 10px;
+}
+.car-tile dt,
+.car-form p,
+.car-section > p {
+  color: var(--muted);
+}
+.car-tile dd {
+  margin: 0 0 0 auto;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.car-reading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: help;
+  font-weight: 700;
+}
+.car-reading span {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font:
+    bold 12px Georgia,
+    serif;
+}
+.car-form {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+.car-form fieldset {
+  min-width: 0;
+  padding: 10px 0 0;
+  border: 0;
+  margin: 0;
+  display: grid;
+  gap: 20px;
+}
+.car-form p {
+  font-size: 14px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.car-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 540px) {
+  .car-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}

@@ -124,45 +124,45 @@ export class Journal {
     this.names.clear();
     this.pending.clear();
   }
-  async cars(selected: string) {
+  async cars() {
     const { data, error } = await this.client
       .from("vehicles")
-      .select("vehicle_id,vehicle_name,distance_km")
+      .select(
+        "vehicle_id,vehicle_name,distance_km,make,model,vin,plate,year,active,revision,tank_l",
+      )
       .order("vehicle_name")
       .order("vehicle_id");
     if (error || !data) throw error;
-    const current = data.find((c) => c.vehicle_id === selected) ?? data[0];
-    const items: Expense[] = [];
-    if (current) {
-      let cursor: number | undefined;
-      while (true) {
-        let q = this.client
-          .from("expenses")
-          .select(projection)
-          .eq("vehicle_id", current.vehicle_id)
-          .order("position")
-          .limit(PAGE);
-        if (cursor != null) q = q.gt("position", cursor);
-        const result = await q;
-        if (result.error || !result.data) throw result.error;
-        const batch = result.data as unknown as Indexed[];
-        items.push(...batch.map(indexRow));
-        if (batch.length < PAGE) break;
-        cursor = batch[batch.length - 1].position;
-      }
-    }
-    return data.map((c) => {
-      const list = c === current ? items : [];
-      return {
-        vehicle_id: c.vehicle_id,
-        vehicle_name: c.vehicle_name,
-        ledger: {
-          items: list,
-          drive: [c.distance_km],
-          services: list.flatMap((i) => (i.visit ? [i.visit] : [])),
-        },
-      };
-    }) as Vehicle[];
+    return Promise.all(
+      data.map(async (current) => {
+        const items: Expense[] = [];
+        let cursor: number | undefined;
+        while (true) {
+          let q = this.client
+            .from("expenses")
+            .select(projection)
+            .eq("vehicle_id", current.vehicle_id)
+            .order("position")
+            .limit(PAGE);
+          if (cursor != null) q = q.gt("position", cursor);
+          const result = await q;
+          if (result.error || !result.data) throw result.error;
+          const batch = result.data as unknown as Indexed[];
+          items.push(...batch.map(indexRow));
+          if (batch.length < PAGE) break;
+          cursor = batch[batch.length - 1].position;
+        }
+        const list = items;
+        return {
+          ...current,
+          ledger: {
+            items: list,
+            drive: [current.distance_km],
+            services: list.flatMap((i) => (i.visit ? [i.visit] : [])),
+          },
+        };
+      }),
+    ) as Promise<Vehicle[]>;
   }
   // Name sorting is the only operation needing titles beyond the visible page.
   async titles(vehicle: string, ids: string[]) {

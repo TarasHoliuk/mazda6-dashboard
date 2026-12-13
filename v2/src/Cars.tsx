@@ -1,0 +1,371 @@
+import { useState, type FormEvent } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControlLabel,
+  IconButton,
+  Switch,
+  TextField,
+  Tooltip,
+  useMediaQuery,
+} from "@mui/material";
+import dayjs from "dayjs";
+import CalendarField from "./CalendarField";
+import type { Vehicle } from "./types";
+import "./cars.css";
+
+type Props = {
+  cars: Vehicle[];
+  save: (car: Vehicle, initial?: { date: string; km: number }) => Promise<void>;
+  onExport: (car: Vehicle) => void;
+};
+
+function lastReading(car: Vehicle) {
+  let last: { date: string; km: number } | undefined;
+  for (const { date, odometer_km: km } of car.ledger.items) {
+    if (km == null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (!last || date > last.date || (date === last.date && km > last.km))
+      last = { date, km };
+  }
+  return last;
+}
+
+function Reading({ car }: { car: Vehicle }) {
+  const last = lastReading(car);
+  const note = last
+    ? "Останній показник за " +
+      dayjs(last.date).format("DD.MM.YYYY") +
+      ". Щоб оновити пробіг, додайте запис «Пробіг»."
+    : "Щоб указати пробіг, додайте запис із показником одометра та датою.";
+  return (
+    <Tooltip title={<span>{note}</span>} describeChild>
+      <span className="car-reading" tabIndex={0}>
+        {last ? last.km.toLocaleString("uk-UA") + " км" : "Немає даних"}
+        <span aria-hidden="true">i</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+function CarForm({
+  car,
+  save,
+  close,
+}: {
+  car: Vehicle;
+  save: Props["save"];
+  close: () => void;
+}) {
+  const compact = useMediaQuery("(max-width:600px)");
+  const creating = !car.vehicle_id;
+  const legacy = !creating && !car.make && !car.model;
+  const [draft, setDraft] = useState({
+    make: car.make ?? "",
+    model: car.model ?? "",
+    year: String(car.year ?? ""),
+    vin: car.vin ?? "",
+    plate: car.plate ?? "",
+    tank: String(car.tank_l ?? "").replace(".", ","),
+    km: "",
+    date: dayjs().format("YYYY-MM-DD"),
+  });
+  const [active, setActive] = useState(car.active ?? true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+  const [submitted, setSubmitted] = useState(false);
+  const make = draft.make.trim(),
+    model = draft.model.trim();
+  const needName = !legacy || !!make || !!model;
+  const vin = draft.vin.trim().toUpperCase();
+  const tank = draft.tank.trim().replace(",", ".");
+  const year = draft.year.trim(),
+    maxYear = new Date().getFullYear() + 1;
+  const km = draft.km.trim();
+  const errors: Partial<Record<keyof typeof draft, string>> = {};
+  if (needName && !make) errors.make = "Укажіть марку";
+  if (needName && !model) errors.model = "Укажіть модель";
+  if (year && (!/^\d{4}$/.test(year) || +year < 1886 || +year > maxYear))
+    errors.year = "Від 1886 до " + maxYear;
+  if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin))
+    errors.vin = "17 цифр або латинських літер без I, O і Q";
+  if (draft.plate.trim().length > 20) errors.plate = "До 20 символів";
+  if (
+    tank &&
+    (!/^\d{1,6}(?:\.\d{1,3})?$/.test(tank) || +tank <= 0 || +tank > 10000)
+  )
+    errors.tank = "Від 0,001 до 10 000 л";
+  if (km && !/^\d{1,9}$/.test(km))
+    errors.km = "Ціле число від 0 до 999 999 999";
+  if (km && !draft.date) errors.date = "Укажіть дату показника";
+
+  function update(key: keyof typeof draft, value: string) {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+    setError("");
+  }
+  function field(
+    key: keyof typeof draft,
+    label: string,
+    maxLength: number,
+    required = false,
+  ) {
+    const message = seen.has(key) || submitted ? errors[key] : undefined;
+    return (
+      <TextField
+        label={label}
+        size="small"
+        fullWidth
+        required={required}
+        value={draft[key]}
+        onChange={(e) =>
+          update(
+            key,
+            key === "vin" ? e.target.value.toUpperCase() : e.target.value,
+          )
+        }
+        slotProps={{
+          htmlInput: {
+            maxLength,
+            inputMode:
+              key === "tank"
+                ? "decimal"
+                : key === "year" || key === "km"
+                  ? "numeric"
+                  : "text",
+          },
+        }}
+        onBlur={() => setSeen((prev) => new Set(prev).add(key))}
+        error={!!message}
+        helperText={message}
+      />
+    );
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    setSubmitted(true);
+    if (Object.keys(errors).length) {
+      const form = e.currentTarget;
+      requestAnimationFrame(() =>
+        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      await save(
+        {
+          ...car,
+          vehicle_name: needName ? make + " " + model : car.vehicle_name,
+          make: make || null,
+          model: model || null,
+          vin: vin || null,
+          plate: draft.plate.trim().toUpperCase() || null,
+          year: year ? +year : null,
+          tank_l: tank ? +tank : null,
+          active,
+        },
+        creating && km !== "" ? { date: draft.date, km: +km } : undefined,
+      );
+      close();
+    } catch (err) {
+      setError(
+        typeof err === "object" && err && "code" in err && err.code === "PT409"
+          ? "Дані авто змінилися. Оновіть сторінку та повторіть спробу."
+          : "Не вдалося зберегти авто. Перевірте дані та з’єднання й повторіть спробу.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      fullWidth
+      fullScreen={compact}
+      maxWidth="sm"
+      aria-labelledby="car-form-title"
+      onClose={(_, reason) => {
+        if (!busy && reason !== "backdropClick") close();
+      }}
+    >
+      <Box component="form" className="car-form" noValidate onSubmit={submit}>
+        <DialogTitle id="car-form-title">
+          {creating ? "Додати авто" : "Редагувати авто"}
+        </DialogTitle>
+        <DialogContent dividers>
+          <fieldset disabled={busy}>
+            {legacy && (
+              <p>
+                Поточна назва — <strong>{car.vehicle_name}</strong>. Щоб її
+                зберегти, залиште марку й модель порожніми.
+              </p>
+            )}
+            <div className="car-fields">
+              {field("make", "Марка", 48, needName)}
+              {field("model", "Модель", 48, needName)}
+            </div>
+            <div className="car-fields">
+              {field("year", "Рік випуску", 4)}
+              {field("tank", "Об’єм бака, л", 10)}
+            </div>
+            {field("plate", "Номерний знак", 20)}
+            {field("vin", "VIN", 17)}
+            {creating ? (
+              <>
+                <p>Початковий пробіг можна додати пізніше в журналі.</p>
+                <div className="car-fields">
+                  {field("km", "Початковий пробіг, км", 9)}
+                  {km !== "" && (
+                    <CalendarField
+                      required
+                      label="Дата показника"
+                      value={draft.date}
+                      change={(date) => update("date", date)}
+                      helperText={submitted ? errors.date : undefined}
+                    />
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="car-row">
+                Останній пробіг <Reading car={car} />
+              </div>
+            )}
+            <FormControlLabel
+              label="Активне авто"
+              control={
+                <Switch
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                />
+              }
+            />
+          </fieldset>
+          {error && <Alert severity="error">{error}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button color="inherit" disabled={busy} onClick={close}>
+            Скасувати
+          </Button>
+          <Button variant="contained" type="submit" disabled={busy}>
+            {busy ? "Збереження…" : "Зберегти"}
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
+  );
+}
+
+export default function Cars({ cars, save, onExport }: Props) {
+  const [editing, setEditing] = useState<Vehicle | null>(null);
+  return (
+    <section className="car-section" aria-labelledby="cars-title">
+      <div className="car-row">
+        <h2 id="cars-title">Мої авто</h2>
+        <Button
+          variant="contained"
+          onClick={() =>
+            setEditing({
+              vehicle_id: "",
+              vehicle_name: "",
+              ledger: { items: [], services: [], drive: [] },
+            })
+          }
+        >
+          Додати авто
+        </Button>
+      </div>
+      {!cars.length && <p>Додайте перше авто, щоб почати вести журнал.</p>}
+      <div className="car-list">
+        {cars.map((car) => (
+          <article key={car.vehicle_id} className="car-tile">
+            <div className="car-row">
+              <span className="car-symbol">
+                <svg
+                  width="30"
+                  height="30"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 10 6 5.5Q6.2 5 7 5h10q.8 0 1 .5l2 4.5 1 2v5H3v-5l1-2Zm0 0h16M6 13.5h2m8 0h2M4 17v2h2v-2m12 0v2h2v-2" />
+                </svg>
+              </span>
+              <span className="car-state" data-active={car.active !== false}>
+                {car.active === false ? "Неактивне" : "Активне"}
+              </span>
+            </div>
+            <h3>{car.vehicle_name}</h3>
+            <dl>
+              <div>
+                <dt>Пробіг</dt>
+                <dd>
+                  <Reading car={car} />
+                </dd>
+              </div>
+              <div>
+                <dt>Рік випуску</dt>
+                <dd>{car.year ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Об’єм бака</dt>
+                <dd>
+                  {car.tank_l != null
+                    ? car.tank_l.toLocaleString("uk-UA") + " л"
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt>Номерний знак</dt>
+                <dd>{car.plate || "—"}</dd>
+              </div>
+              <div>
+                <dt>VIN</dt>
+                <dd>{car.vin || "—"}</dd>
+              </div>
+            </dl>
+            <div className="car-row">
+              <Button variant="outlined" onClick={() => setEditing(car)}>
+                Редагувати
+              </Button>
+              <Tooltip title="Експортувати журнал авто">
+                <IconButton
+                  aria-label={"Експортувати журнал авто " + car.vehicle_name}
+                  onClick={() => onExport(car)}
+                >
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+                  </svg>
+                </IconButton>
+              </Tooltip>
+            </div>
+          </article>
+        ))}
+      </div>
+      {editing && (
+        <CarForm car={editing} save={save} close={() => setEditing(null)} />
+      )}
+    </section>
+  );
+}

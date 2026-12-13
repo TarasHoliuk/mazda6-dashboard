@@ -214,7 +214,7 @@ interface Props {
   journal: Journal | null;
   revision: number;
   refresh: () => void;
-  car: Vehicle;
+  fleet: Vehicle[];
   tab: number;
   setTab: (index: number) => void;
   addRequest: number;
@@ -225,13 +225,14 @@ export default function Dashboard({
   journal,
   revision,
   refresh,
-  car,
+  fleet,
   tab,
   setTab,
   addRequest,
   onWrite,
   onDelete,
 }: Props) {
+  const [target, setTarget] = useState("");
   const [hidden, setHidden] = useState([false, false]);
   const [showMileage, setMileage] = useState(false);
   const mileage = tab === 1 && showMileage;
@@ -240,6 +241,9 @@ export default function Dashboard({
     { action: Action; item: Expense } | { action: "new" } | null
   >(null);
   const [notice, setNotice] = useState("");
+  const editing =
+    dialog && dialog.action !== "new" ? dialog.item.vehicleId : target;
+  const car = fleet.find((v) => v.vehicle_id === editing) ?? fleet[0];
   const close = () => setDialog(null);
   useEffect(() => {
     if (lastAdd.current !== addRequest) {
@@ -248,7 +252,7 @@ export default function Dashboard({
     }
   }, [addRequest]);
   async function save(item: Expense) {
-    await onWrite(item);
+    await onWrite({ ...item, vehicleId: car.vehicle_id });
     setNotice(item.version ? "Зміни збережено" : "Запис додано");
     if (!item.version) {
       setMileage(item.kind === "mileage");
@@ -269,8 +273,15 @@ export default function Dashboard({
     setNotice("Запис видалено");
   }
 
-  const { services, drive } = car.ledger;
-  const items = car.ledger.items
+  const items = fleet
+    .flatMap((v) => {
+      const visits = new Map(v.ledger.services.map((s) => [s.expense_id, s]));
+      return v.ledger.items.map((r) => ({
+        ...r,
+        vehicleId: v.vehicle_id,
+        visit: r.visit ?? visits.get(r.id),
+      }));
+    })
     .filter((r) => paid(r) || r.status === "На звірку")
     .map((r) => (paid(r) ? { ...r, status: "Підтверджено" } : r));
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -286,7 +297,7 @@ export default function Dashboard({
     order([0, -1]);
   }, [tab]);
   if (tab < 0) return null;
-  const visits = new Map(services.map((v) => [v.expense_id, v]));
+
   function workType(r: Expense) {
     if (/рекоменд|планується/i.test(r.status)) return "Рекомендація";
     return r.kind === "parts" || (!r.kind && r.tags.includes("Запчастини"))
@@ -299,7 +310,7 @@ export default function Dashboard({
       r.kind === "parts" ||
       r.kind === "visit" ||
       r.category === "СТО" ||
-      visits.has(r.id),
+      !!r.visit,
   );
   const datasets = [
     items.filter((r) => r.kind !== "mileage"),
@@ -324,7 +335,7 @@ export default function Dashboard({
       tags,
       {
         title: "Сервіс",
-        values: (r) => [visits.get(r.id)?.service || "Не вказано"],
+        values: (r) => [r.visit?.service || "Не вказано"],
       },
     ],
   ];
@@ -367,7 +378,22 @@ export default function Dashboard({
             value: r.paid! / r.liters!,
           }))
       : [];
-  const trip = driving(items, drive[0], active["Від"], active["До"]);
+  const trips = fleet.map((v) =>
+    driving(v.ledger.items, v.ledger.drive[0], active["Від"], active["До"]),
+  );
+  const measured = trips.filter((t) => t.km != null);
+  const km = measured.reduce((n, t) => n + t.km!, 0);
+  const trip =
+    fleet.length === 1
+      ? trips[0]
+      : {
+          ...trips[0],
+          km: km || null,
+          rate:
+            km && measured.every((t) => t.rate != null)
+              ? measured.reduce((sum, t) => sum + t.rate! * t.km!, 0) / km
+              : null,
+        };
   const metrics =
     tab === 1
       ? [
@@ -404,7 +430,7 @@ export default function Dashboard({
       )
     : rows;
   const mapped = tableRows.map((r) => {
-    const v = visits.get(r.id);
+    const v = r.visit;
     const kind = workType(r);
     const cells: Cell[] = mileage
       ? [r.date, r.odometer_km]
@@ -451,7 +477,7 @@ export default function Dashboard({
   return (
     <>
       <div className="vehicle">
-        <h2>{car.vehicle_name}</h2>
+        <h2>{["Витрати", "Пальне", "ТО"][tab]}</h2>
         {tab < 2 && (
           <Button
             aria-expanded={!hidden[tab]}
@@ -521,7 +547,13 @@ export default function Dashboard({
               "Для розрахунку потрібні два показники пробігу зі зростанням на різні дати за вибраний період."
             ) : (
               <>
-                {trip.fallback ? (
+                {fleet.length > 1 ? (
+                  "Відстань за даними авто з відомим пробігом (" +
+                  measured.length +
+                  " з " +
+                  fleet.length +
+                  ")."
+                ) : trip.fallback ? (
                   "Відстань за весь час володіння вказана вручну."
                 ) : (
                   <>
@@ -763,7 +795,7 @@ export default function Dashboard({
                 journal ? null : items.map((r) => [r.id, r.version]),
               ])}
               journal={journal}
-              vehicle={car.vehicle_id}
+              vehicle={fleet[0].vehicle_id}
               rows={mapped}
               titleSort={sort[0] === 1 && tab !== 1 ? sort[1] : 0}
               tab={tab}
@@ -771,9 +803,9 @@ export default function Dashboard({
               refresh={refresh}
             >
               {(r, cells) => {
-                const v = r.visit ?? visits.get(r.id);
+                const v = r.visit;
                 return (
-                  <Fragment key={r.id}>
+                  <Fragment key={JSON.stringify([r.vehicleId, r.id])}>
                     <tr>
                       {cells.map((value, i) => (
                         <td key={i} data-label={headers[i]}>
@@ -784,6 +816,14 @@ export default function Dashboard({
                               : typeof value === "number"
                                 ? format(value)
                                 : value || "—"}
+                          {i === 0 && fleet.length > 1 && (
+                            <small className="car-label">
+                              {
+                                fleet.find((v) => v.vehicle_id === r.vehicleId)
+                                  ?.vehicle_name
+                              }
+                            </small>
+                          )}
                           {i === 1 &&
                             (v ? (
                               <Details v={v} />
@@ -820,6 +860,23 @@ export default function Dashboard({
         (dialog.action === "new" || dialog.action === "edit" ? (
           <EventEditor
             car={car}
+            vehiclePicker={
+              dialog.action === "new" && fleet.length > 1 ? (
+                <TextField
+                  select
+                  size="small"
+                  label="Автомобіль"
+                  value={car.vehicle_id}
+                  onChange={(e) => setTarget(e.target.value)}
+                >
+                  {fleet.map((c) => (
+                    <MenuItem key={c.vehicle_id} value={c.vehicle_id}>
+                      {c.vehicle_name} {c.plate}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              ) : undefined
+            }
             initial={dialog.action === "new" ? undefined : dialog.item}
             onSave={save}
             onClose={close}

@@ -40,12 +40,22 @@ export function JournalRows({
     async function read() {
       const list = source.current;
       if (titleSort && journal && !loaded.length) {
-        const names = await journal.titles(
-          vehicle,
-          list.map((x) => x.r.id),
-        );
+        const names = new Map<string, Map<string, string>>();
+        for (const id of new Set(list.map((x) => x.r.vehicleId ?? vehicle))) {
+          names.set(
+            id,
+            await journal.titles(
+              id,
+              list
+                .filter((x) => (x.r.vehicleId ?? vehicle) === id)
+                .map((x) => x.r.id),
+            ),
+          );
+        }
         const title = (x: Row) =>
-          (tab === 2 && x.r.visit?.service) || names.get(x.r.id) || "";
+          (tab === 2 && x.r.visit?.service) ||
+          names.get(x.r.vehicleId ?? vehicle)?.get(x.r.id) ||
+          "";
         list.sort(
           (a, b) =>
             titleSort *
@@ -54,12 +64,25 @@ export function JournalRows({
       }
       if (!active) return;
       const slice = list.slice(loaded.length, target);
-      const records = journal
-        ? await journal.page(
-            vehicle,
-            slice.map((x) => x.r),
-          )
-        : slice.map((x) => x.r);
+      const records = slice.map((x) => x.r);
+      if (journal) {
+        await Promise.all(
+          [...new Set(records.map((r) => r.vehicleId ?? vehicle))].map(
+            async (id) => {
+              const indices = slice.flatMap(({ r }, i) =>
+                (r.vehicleId ?? vehicle) === id ? [i] : [],
+              );
+              const page = await journal.page(
+                id,
+                indices.map((i) => slice[i].r),
+              );
+              indices.forEach(
+                (index, i) => (records[index] = { ...page[i], vehicleId: id }),
+              );
+            },
+          ),
+        );
+      }
       if (!active) return;
       setLoaded((old) =>
         old.concat(

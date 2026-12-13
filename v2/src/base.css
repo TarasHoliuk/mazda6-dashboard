@@ -69,7 +69,7 @@ header {
   animation: enter 0.45s var(--ease);
 }
 .MuiButtonBase-root.MuiButton-root,
-.vehicle .MuiTab-root {
+.journal-nav .MuiTab-root {
   text-transform: none;
   letter-spacing: 0;
   font-weight: 700;
@@ -116,34 +116,34 @@ header .MuiButtonBase-root.MuiButton-root {
   margin: 0 0 27px;
   min-width: 0;
 }
-.vehicle .MuiTabs-root {
+.journal-nav .MuiTabs-root {
   min-height: 44px;
   flex: none;
 }
-.vehicle .MuiTab-root {
+.journal-nav .MuiTab-root {
   min-width: 96px;
   min-height: 44px;
   gap: 7px;
   padding: 10px 16px;
   z-index: 1;
 }
-.vehicle .MuiTab-root::before {
+.journal-nav .MuiTab-root::before {
   content: "";
   width: 18px;
   height: 18px;
   background: currentColor;
   mask: var(--tab-icon) center/contain no-repeat;
 }
-.vehicle .MuiTab-root:nth-child(1) {
+.journal-nav .MuiTab-root:nth-child(1) {
   --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 9V6H5a2 2 0 0 1 0-4h12M3 4v15a2 2 0 0 0 2 2h15v-5'/%3E%3Crect x='13' y='10' width='9' height='6' rx='2'/%3E%3Cpath d='M16 13h.4'/%3E%3C/svg%3E");
 }
-.vehicle .MuiTab-root:nth-child(2) {
+.journal-nav .MuiTab-root:nth-child(2) {
   --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 21h14M4 21V5q0-2 2-2h6q2 0 2 2v16M4 10h10m0 3h1a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V8l-4-4m4 4h-2v2h2'/%3E%3C/svg%3E");
 }
-.vehicle .MuiTab-root:nth-child(3) {
+.journal-nav .MuiTab-root:nth-child(3) {
   --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3a6 6 0 0 0-6 8l-6 6a2.8 2.8 0 1 0 4 4l6-6a6 6 0 0 0 8-7l-4 4-5-5 4-4z'/%3E%3C/svg%3E");
 }
-.vehicle .MuiTabs-indicator {
+.journal-nav .MuiTabs-indicator {
   transition: all 0.3s var(--ease);
 }
 .panel {
@@ -593,17 +593,17 @@ details[open] > :not(summary) {
   .filters > :last-child:nth-child(odd) {
     grid-column: 1/-1;
   }
-  .vehicle .MuiTab-root {
+  .journal-nav .MuiTab-root {
     min-width: 0;
     flex: 1;
     font-size: 13px;
     padding: 10px 6px;
     gap: 5px;
   }
-  .vehicle .MuiTabs-root {
+  .journal-nav .MuiTabs-root {
     width: 100%;
   }
-  .vehicle .MuiTab-root:before {
+  .journal-nav .MuiTab-root:before {
     width: 16px;
     height: 16px;
   }
@@ -641,7 +641,7 @@ details[open] > :not(summary) {
     height: 29px;
     width: 29px;
   }
-  .vehicle .MuiTab-root:before {
+  .journal-nav .MuiTab-root:before {
     display: none;
   }
   .actions .add-event.MuiButton-root:not(:has(svg)):before {

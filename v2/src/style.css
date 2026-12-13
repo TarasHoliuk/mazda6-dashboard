@@ -15,15 +15,15 @@
 body:has(.garage) {
   background: var(--canvas);
 }
-.vehicle .MuiTabs-indicator {
+.journal-nav .MuiTabs-indicator {
   display: none;
 }
-.vehicle .MuiTab-root {
+.journal-nav .MuiTab-root {
   border-radius: 8px;
   color: #c2cde1;
   transition: background 0.25s;
 }
-.vehicle .MuiTab-root.Mui-selected {
+.journal-nav .MuiTab-root.Mui-selected {
   background: #3059d1;
   color: white;
 }
@@ -102,12 +102,12 @@ th {
   }
 }
 @media (min-width: 1120px) {
-  #root .garage:has(.vehicle) {
+  #root .garage {
     padding-left: calc(var(--rail) + 34px);
     padding-right: 34px;
     max-width: 1590px;
   }
-  .garage:has(.vehicle)::before {
+  .garage::before {
     content: "";
     position: fixed;
     inset: 0 auto 0 0;
@@ -115,20 +115,20 @@ th {
     width: var(--rail);
     z-index: 1;
   }
-  .garage:has(.vehicle) header {
+  .garage header {
     justify-content: end;
     padding: 7px 0;
     min-height: 98px;
   }
-  .garage:has(.vehicle) .brand,
-  .vehicle .MuiTabs-root,
+  .garage .brand,
+  .journal-nav .MuiTabs-root,
   .actions a.profile.MuiButtonBase-root {
     position: fixed;
     left: 18px;
     z-index: 2;
     color: white;
   }
-  .garage:has(.vehicle) .brand {
+  .garage .brand {
     top: 28px;
   }
   .actions a.profile.MuiButtonBase-root {
@@ -137,15 +137,15 @@ th {
     border: none;
     min-width: 166px;
   }
-  .vehicle .MuiTabs-root {
+  .journal-nav .MuiTabs-root {
     top: 108px;
     width: calc(var(--rail) - 36px);
   }
-  .vehicle .MuiTabs-list {
+  .journal-nav .MuiTabs-list {
     flex-direction: column;
     gap: 6px;
   }
-  .vehicle .MuiTab-root {
+  .journal-nav .MuiTab-root {
     flex-direction: row;
     justify-content: start;
     gap: 12px;
@@ -163,10 +163,10 @@ th {
   }
 }
 @media (max-width: 1119px) {
-  #root .garage:has(.vehicle) {
+  #root .garage {
     padding-bottom: calc(98px + env(safe-area-inset-bottom));
   }
-  .vehicle .MuiTabs-root {
+  .journal-nav .MuiTabs-root {
     position: fixed;
     z-index: 5;
     bottom: 0;
@@ -175,12 +175,12 @@ th {
     padding: 8px 15px calc(8px + env(safe-area-inset-bottom));
     background: #101c31;
   }
-  .vehicle .MuiTab-root {
+  .journal-nav .MuiTab-root {
     flex: 1;
     gap: 4px;
     font-size: 12px;
   }
-  .vehicle .MuiTabs-list {
+  .journal-nav .MuiTabs-list {
     justify-content: center;
   }
   .vehicle {
@@ -243,5 +243,83 @@ th {
 @media (max-width: 360px) {
   .panel > .filters {
     grid-template-columns: 1fr;
+  }
+}
+
+.brand {
+  color: inherit;
+  text-decoration: none;
+}
+.journal-nav {
+  position: absolute;
+}
+.actions .profile.MuiButtonBase-root[aria-current="page"] {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+@media (min-width: 1120px) {
+  .garage.compact {
+    --rail: 80px;
+  }
+  .garage .toggle-nav {
+    position: fixed;
+    z-index: 4;
+    top: 34px;
+    left: calc(var(--rail) - 15px);
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 2px solid white;
+    color: white;
+    background: #294579;
+  }
+  .garage .toggle-nav:hover {
+    background: var(--accent);
+  }
+  .garage .journal-nav .MuiTabs-root {
+    max-height: calc(100dvh - 195px);
+    overflow: auto;
+  }
+  .garage .journal-nav .MuiTab-root {
+    max-width: none;
+    min-width: 0;
+  }
+  .compact .brand {
+    left: 20px;
+  }
+  .compact .brand h1,
+  .compact .journal-nav .MuiTab-root > span:first-child,
+  .compact .actions .profile > span:not(.MuiTouchRipple-root) {
+    display: none;
+  }
+  .compact .journal-nav .MuiTab-root,
+  .compact .actions a.profile.MuiButtonBase-root {
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .compact .journal-nav .MuiTab-root::before {
+    width: 21px;
+    height: 21px;
+  }
+  .garage .actions .profile[aria-current="page"] {
+    background: #3059d1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #root .garage {
+      transition: padding-left 0.18s ease;
+    }
+    .garage::before,
+    .journal-nav .MuiTabs-root {
+      transition: width 0.18s ease;
+    }
+    .garage .toggle-nav {
+      transition:
+        left 0.18s ease,
+        background 0.15s;
+    }
   }
 }

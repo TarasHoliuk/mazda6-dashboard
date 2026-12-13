@@ -8,8 +8,6 @@ import {
   Snackbar,
   MenuItem,
   Paper,
-  Tab,
-  Tabs,
   TextField,
 } from "@mui/material";
 import { BarChart } from "@mui/x-charts/BarChart";
@@ -18,18 +16,6 @@ import { LineChart } from "@mui/x-charts/LineChart";
 import type { Expense, Vehicle, Visit } from "./types";
 import { RecordDialog, RowActions, type Action } from "./RecordActions";
 import EventEditor from "./EventEditor";
-const colors = [
-  "#158264",
-  "#4468c5",
-  "#e1a332",
-  "#b45c45",
-  "#895cb9",
-  "#2987a2",
-  "#bf628e",
-  "#667680",
-  "#94a339",
-  "#8c6c57",
-];
 const format = (x: number | null | undefined) =>
   x == null
     ? "—"
@@ -126,7 +112,7 @@ function Bars({
       xAxis={[
         { height: 42, scaleType: "band", data: points.map((p) => p.label) },
       ]}
-      series={[{ label, data: points.map((p) => p.value), color: colors[0] }]}
+      series={[{ label, data: points.map((p) => p.value), color: "#158264" }]}
     />
   ) : (
     <p>Немає даних</p>
@@ -185,12 +171,16 @@ type Filter = {
 };
 interface Props {
   car: Vehicle;
+  tab: number;
+  setTab: (index: number) => void;
   addRequest: number;
   onWrite: (event: Expense) => Promise<void>;
   onDelete: (event: Expense) => Promise<void>;
 }
 export default function Dashboard({
   car,
+  tab,
+  setTab,
   addRequest,
   onWrite,
   onDelete,
@@ -231,7 +221,7 @@ export default function Dashboard({
     .filter((r) => paid(r) || r.status === "На звірку")
     .map((r) => (paid(r) ? { ...r, status: "Підтверджено" } : r));
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const [tab, setTab] = useState(0);
+
   const [selections, setSelections] = useState<Record<string, string>[]>([
     {},
     {},
@@ -239,6 +229,10 @@ export default function Dashboard({
   ]);
   const [sort, order] = useState([0, -1]);
 
+  useEffect(() => {
+    order([0, -1]);
+  }, [tab]);
+  if (tab < 0) return null;
   const visits = new Map(services.map((v) => [v.expense_id, v]));
   function workType(r: Expense) {
     if (/рекоменд|планується/i.test(r.status)) return "Рекомендація";
@@ -392,19 +386,6 @@ export default function Dashboard({
     <>
       <div className="vehicle">
         <h2>{car.vehicle_name}</h2>
-        <Tabs
-          value={tab}
-          onChange={(_, n) => {
-            setTab(n);
-            order([0, -1]);
-          }}
-          variant="scrollable"
-          aria-label="Розділи журналу"
-        >
-          {["Витрати", "Пальне", "ТО"].map((t) => (
-            <Tab label={t} key={t} />
-          ))}
-        </Tabs>
       </div>
       <section key={tab} className={`panel panel-${tab}`}>
         <div className="filters">
@@ -489,7 +470,7 @@ export default function Dashboard({
                         data: prices.map((p) => p.value),
                         valueFormatter: (value, { dataIndex }) =>
                           `${prices[dataIndex].station} · ${format(value)}`,
-                        color: colors[1],
+                        color: "#4468c5",
                       },
                     ]}
                   />
@@ -517,8 +498,8 @@ export default function Dashboard({
                       valueFormatter: displayDate,
                     },
                   ]}
-                  series={categories.map((label, index) => ({
-                    color: colors[index % colors.length],
+                  series={cats.map(({ label, color }) => ({
+                    color,
                     label,
                     stack: "expenses",
                     valueFormatter: (value) =>
@@ -564,7 +545,6 @@ export default function Dashboard({
                         .map((x, id) => ({
                           ...x,
                           id,
-                          color: colors[id % colors.length],
                         })),
                     },
                   ]}
@@ -576,12 +556,12 @@ export default function Dashboard({
                 <div className="legend">
                   {cats
                     .filter((x) => x.value > 0)
-                    .map((x, id) => (
+                    .map((x) => (
                       <div key={x.label}>
                         <span>
                           <i
                             style={{
-                              background: colors[id % colors.length],
+                              background: x.color,
                             }}
                           />
                           {x.label}

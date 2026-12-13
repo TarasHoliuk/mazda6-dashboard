@@ -249,9 +249,9 @@ function NavigationTab({ showTip, ...props }: TabProps & { showTip: boolean }) {
 }
 function Brand() {
   return (
-    <a className="brand" href="#expenses" aria-label="Пробіг — Витрати">
+    <a className="brand" href="#expenses" aria-label="Відмітка — Витрати">
       <span className="mark" aria-hidden="true" />
-      <h1>Пробіг</h1>
+      <h1>Відмітка</h1>
     </a>
   );
 }

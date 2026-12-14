@@ -589,19 +589,12 @@ function Garage({
               aria-controls="journal-nav"
               onClick={toggleNav}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                 <path
-                  d={compact ? "M6 3l5 5-5 5" : "M10 3L5 8l5 5"}
+                  d="M3 6h18M3 12h18M3 18h18"
                   stroke="currentColor"
                   strokeWidth="2"
-                  fill="none"
                   strokeLinecap="round"
-                  strokeLinejoin="round"
                 />
               </svg>
             </IconButton>

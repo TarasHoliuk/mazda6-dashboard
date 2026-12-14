@@ -139,7 +139,7 @@ th {
     min-width: 166px;
   }
   .journal-nav .MuiTabs-root {
-    top: 108px;
+    top: 130px;
     width: calc(var(--rail) - 36px);
   }
   .journal-nav .MuiTabs-list {
@@ -266,30 +266,26 @@ th {
   .garage .toggle-nav {
     position: fixed;
     z-index: 4;
-    top: 39px;
-    left: calc(var(--rail) - 10px);
-    width: 20px;
-    height: 20px;
+    top: 78px;
+    left: 18px;
+    width: 44px;
+    height: 44px;
     padding: 0;
-    color: #aec1e4;
-    background: #223c66;
-    border: 1px solid #ffffff1c;
-  }
-  .garage .toggle-nav svg { width: 12px; height: 12px; }
-  .garage .toggle-nav::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
-    border-radius: 50%;
+    border: 0;
+    border-radius: 10px;
+    color: rgb(255 255 255 / 56%);
+    background: transparent;
   }
   .garage .toggle-nav:is(:hover, :focus-visible, .Mui-focusVisible) {
     color: white;
-    background: #304ffe;
-    box-shadow: 0 0 0 3px #8da8ff55;
+    background-color: rgb(255 255 255 / 12%);
   }
-  .garage .toggle-nav:focus-visible { outline: 2px solid white; }
+  .garage .toggle-nav:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 1px;
+  }
   .garage .journal-nav .MuiTabs-root {
-    max-height: calc(100dvh - 195px);
+    max-height: calc(100dvh - 217px);
     overflow: auto;
   }
   .garage .journal-nav .MuiTab-root {
@@ -329,8 +325,8 @@ th {
     }
     .garage .toggle-nav {
       transition:
-        left 0.18s ease,
-        background 0.15s;
+        color 0.15s,
+        background-color 0.15s;
     }
   }
 }

@@ -636,3 +636,11 @@ details[open] > :not(summary) {
   line-height: 1;
   margin-right: 8px;
 }
+
+.panel .scroll {
+  scrollbar-gutter: stable;
+}
+.scroll td details > :not(summary) {
+  contain: inline-size;
+  overflow-wrap: anywhere;
+}

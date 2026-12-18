@@ -1,5 +1,4 @@
 import postgres from "npm:postgres@3.4.7";
-import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
 import { csv } from "../../../src/csv.ts";
 import { googleDrive, tokens } from "./google.ts";
 const env = (k: string) => Deno.env.get(k) || "";
@@ -22,13 +21,7 @@ const response = (data: unknown, status = 200) =>
   Response.json(data, { status, headers });
 const provider = "google-drive";
 const google = env("DRIVE_CLIENT_ID"),
-  secret = env("DRIVE_CLIENT_SECRET"),
-  chat = env("CHATGPT_CLIENT_ID");
-const issuer = "https://auth.openai.com";
-const jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"));
-const random = () =>
-  crypto.randomUUID().replaceAll("-", "") +
-  crypto.randomUUID().replaceAll("-", "");
+  secret = env("DRIVE_CLIENT_SECRET");
 async function hash(input: string) {
   const bytes = await crypto.subtle.digest(
     "SHA-256",
@@ -38,64 +31,6 @@ async function hash(input: string) {
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
-}
-async function chatStart(owner: string) {
-  const state = "chat-" + random(),
-    browser = random(),
-    verifier = random(),
-    nonce = random();
-  await sql`insert into autostat_private.link_requests values (${owner},${state},${await hash(browser)},${verifier},${nonce},now()+interval '10 minutes')
- on conflict(owner_id) do update set state=excluded.state,browser=excluded.browser,verifier=excluded.verifier,nonce=excluded.nonce,expires=excluded.expires`;
-  const params = new URLSearchParams({
-    client_id: chat,
-    redirect_uri,
-    response_type: "code",
-    scope: "openid profile email",
-    nonce,
-    state,
-    code_challenge: await hash(verifier),
-    code_challenge_method: "S256",
-  });
-  return response({
-    browser,
-    state,
-    url: issuer + "/api/accounts/authorize?" + params,
-  });
-}
-async function chatFinish(owner: string, body: Record<string, string>) {
-  const [tx] =
-    await sql`delete from autostat_private.link_requests where owner_id=${owner} and state=${body.state} and browser=${await hash(body.browser)} and expires>now() returning verifier,nonce`;
-  if (!tx || !body.code) throw Error();
-  const r = await fetch(issuer + "/api/accounts/oauth/token", {
-    method: "POST",
-    body: new URLSearchParams({
-      client_id: chat,
-      code: body.code,
-      grant_type: "authorization_code",
-      redirect_uri,
-      code_verifier: tx.verifier,
-    }),
-    signal: AbortSignal.timeout(12000),
-  });
-  if (!r.ok) throw Error();
-  const { payload } = await jwtVerify((await r.json()).id_token, jwks, {
-    issuer,
-    audience: chat,
-    algorithms: ["RS256"],
-    requiredClaims: ["sub", "nonce", "exp", "iat"],
-    maxTokenAge: "10m",
-    clockTolerance: 30,
-  });
-  if (
-    !payload.sub ||
-    payload.nonce !== tx.nonce ||
-    (payload.azp !== undefined && payload.azp !== chat) ||
-    (Array.isArray(payload.aud) &&
-      payload.aud.length > 1 &&
-      payload.azp !== chat)
-  )
-    throw Error();
-  await sql`insert into autostat_private.chat_links values(${owner},${issuer},${chat},${payload.sub})`;
 }
 async function run() {
   if (!google || !secret) throw Error();
@@ -153,12 +88,7 @@ Deno.serve(async (req) => {
     if (!auth.ok) return response({}, 401);
     const owner = (await auth.json()).id;
     if (!owner) return response({}, 401);
-    if (body.action === "chat-start" && chat) return await chatStart(owner);
-    if (body.action === "chat-finish" && chat) await chatFinish(owner, body);
-    else if (body.action === "chat-disconnect") {
-      await sql`delete from autostat_private.link_requests where owner_id=${owner}`;
-      await sql`delete from autostat_private.chat_links where owner_id=${owner}`;
-    } else if (body.action === "connect" && google && secret) {
+    if (body.action === "connect" && google && secret) {
       const result = await tokens(google, secret, {
         grant_type: "authorization_code",
         code: body.code,
@@ -173,14 +103,10 @@ Deno.serve(async (req) => {
     else if (body.action !== "status") return response({}, 400);
     const [row] =
       await sql`select last_success as last,file_count as count,failed from autostat_private.cloud_exports where owner_id=${owner} and provider=${provider}`;
-    const [link] =
-      await sql`select 1 from autostat_private.chat_links where owner_id=${owner}`;
     return response({
       enabled: !!row,
       ...row,
       clientId: secret ? google : "",
-      chatReady: !!chat,
-      linked: !!link,
     });
   } catch {
     return response({ error: "integration_failed" }, 400);

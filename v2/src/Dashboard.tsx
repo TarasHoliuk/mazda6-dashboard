@@ -102,6 +102,9 @@ function Choice({
       }}
     >
       <MenuItem value="">Усі</MenuItem>
+      {value && !options.includes(value) && (
+        <MenuItem value={value}>{value}</MenuItem>
+      )}
       {options.map((o) => (
         <MenuItem key={o} value={o}>
           {o}
@@ -216,7 +219,6 @@ interface Props {
   refresh: () => void;
   fleet: Vehicle[];
   tab: number;
-  setTab: (index: number) => void;
   addRequest: number;
   onWrite: (event: Expense) => Promise<void>;
   onDelete: (event: Expense) => Promise<void>;
@@ -227,7 +229,6 @@ export default function Dashboard({
   refresh,
   fleet,
   tab,
-  setTab,
   addRequest,
   onWrite,
   onDelete,
@@ -254,19 +255,6 @@ export default function Dashboard({
   async function save(item: Expense) {
     await onWrite({ ...item, vehicleId: car.vehicle_id });
     setNotice(item.version ? "Зміни збережено" : "Запис додано");
-    if (!item.version) {
-      setMileage(item.kind === "mileage");
-      const destination =
-        item.kind === "mileage"
-          ? 1
-          : (tab === 1 && item.kind !== "fuel") ||
-              (tab === 2 && !["visit", "parts"].includes(item.kind))
-            ? 0
-            : tab;
-      setTab(destination);
-      order([0, -1]);
-      setSelections((prev) => prev.map((s, i) => (i === destination ? {} : s)));
-    }
   }
   async function remove(item: Expense) {
     await onDelete(item);
@@ -787,13 +775,7 @@ export default function Dashboard({
               </tr>
             </thead>
             <JournalRows
-              key={JSON.stringify([
-                tab,
-                active,
-                sort,
-                revision,
-                journal ? null : items.map((r) => [r.id, r.version]),
-              ])}
+              revision={revision}
               journal={journal}
               vehicle={fleet[0].vehicle_id}
               rows={mapped}

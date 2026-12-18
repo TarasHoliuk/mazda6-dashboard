@@ -11,8 +11,6 @@ import {
 
 type Status = {
   enabled: boolean;
-  chatReady?: boolean;
-  linked?: boolean;
   clientId?: string;
   last?: string;
   failed?: boolean;
@@ -81,14 +79,6 @@ export async function finishIntegration(
     Date.now() - pending.at > 600000
   )
     throw new Error("drive");
-  if (pending.state.startsWith("chat-")) {
-    await call(client, "chat-finish", {
-      code,
-      state: pending.state,
-      browser: pending.browser,
-    });
-    return;
-  }
   await call(client, "connect", { code, verifier: pending.verifier });
 }
 
@@ -116,41 +106,6 @@ export default function Integrations({
       current = false;
     };
   }, [client, owner]);
-  async function chat() {
-    if (!client || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      if (status?.linked) {
-        setStatus(await call(client, "chat-disconnect"));
-        return;
-      }
-      const { data, error } = await client.functions.invoke("drive-sync", {
-        body: { action: "chat-start" },
-      });
-      if (
-        error ||
-        !data?.browser ||
-        !data.state?.startsWith("chat-") ||
-        new URL(data.url).origin !== "https://auth.openai.com"
-      )
-        throw Error();
-      sessionStorage.setItem(
-        key,
-        JSON.stringify({
-          state: data.state,
-          browser: data.browser,
-          owner,
-          at: Date.now(),
-        }),
-      );
-      location.assign(data.url);
-    } catch {
-      setError("Не вдалося оновити прив’язку ChatGPT.");
-    } finally {
-      setBusy(false);
-    }
-  }
   async function change() {
     if (!client || busy) return;
     setBusy(true);
@@ -239,38 +194,6 @@ export default function Integrations({
               ? "Увімкнути синхронізацію"
               : "Повторити перевірку"}
         </Button>
-      )}
-      <Typography component="h3" variant="h6" sx={{ pt: 2 }}>
-        ChatGPT
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        Прив’язка підтверджує особу. Вона не передає записи, фото або виписки й
-        не надає доступу до ваших чатів.
-      </Typography>
-      {status?.linked ? (
-        <>
-          <Typography>Акаунт ChatGPT прив’язано</Typography>
-          <Button variant="outlined" disabled={busy} onClick={chat}>
-            Від’єднати ChatGPT
-          </Button>
-        </>
-      ) : status?.chatReady ? (
-        <Button
-          data-oai-siwc-button=""
-          variant="outlined"
-          disabled={busy}
-          onClick={chat}
-        >
-          Continue with ChatGPT
-        </Button>
-      ) : (
-        <Typography variant="body2">
-          {!client
-            ? "Доступно лише в особистому профілі."
-            : status
-              ? "Прив’язка очікує на реєстрацію застосунку в OpenAI."
-              : "Перевірка доступності…"}
-        </Typography>
       )}
     </Stack>
   );

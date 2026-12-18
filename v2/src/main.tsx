@@ -116,7 +116,7 @@ function App() {
       if (code || denied) history.replaceState(null, "", page.pathname);
       if (
         (code || denied) &&
-        /^(drive|chat)-/.test(page.searchParams.get("state") || "")
+        /^drive-/.test(page.searchParams.get("state") || "")
       ) {
         location.hash = "profile";
         setTab(-1);
@@ -765,7 +765,6 @@ function Garage({
                 key={JSON.stringify(fleet.map((c) => c.vehicle_id))}
                 fleet={fleet}
                 tab={tab === 3 ? -1 : tab}
-                setTab={openTab}
                 journal={journal}
                 revision={revision}
                 refresh={() => void load()}

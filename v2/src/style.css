@@ -483,16 +483,6 @@ th {
   box-shadow: 0 0 0 100vw var(--navy);
   clip-path: inset(0 -100vw);
 }
-.garage .add-event.MuiIconButton-root {
-  color: #10234a;
-  background: #c3deff;
-  border-radius: 14px;
-  width: 44px;
-  height: 44px;
-}
-.garage .add-event.MuiIconButton-root:hover {
-  background: white;
-}
 .garage header .brand h1 {
   color: white;
 }

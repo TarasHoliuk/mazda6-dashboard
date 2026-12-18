@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button } from "@mui/material";
 import { PAGE, type Journal } from "./journal";
 import type { Expense } from "./types";
 
 type Row = { r: Expense; cells: (string | number | null)[] };
 interface Props {
+  revision: number;
   journal: Journal | null;
   vehicle: string;
   rows: Row[];
@@ -15,6 +22,7 @@ interface Props {
   children: (r: Expense, cells: Row["cells"]) => ReactNode;
 }
 export function JournalRows({
+  revision,
   journal,
   vehicle,
   rows,
@@ -24,22 +32,39 @@ export function JournalRows({
   refresh,
   children,
 }: Props) {
-  const [loaded, setLoaded] = useState<{ r: Expense; cells: Row["cells"] }[]>(
-    [],
+  const [snapshot, setSnapshot] = useState<{ revision: number; loaded: Row[] }>(
+    { revision: -1, loaded: [] },
   );
+  const { loaded } = snapshot;
+  const body = useRef<HTMLTableSectionElement>(null);
+  const anchor = useRef<{
+    row: HTMLElement;
+    container: HTMLElement;
+    offset: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    anchor.current = null;
+    if (a?.row.isConnected)
+      a.container.scrollTop +=
+        a.row.getBoundingClientRect().top -
+        a.container.getBoundingClientRect().top -
+        a.offset;
+  }, [snapshot]);
   const [target, setTarget] = useState(PAGE);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
   const sentinel = useRef<HTMLButtonElement>(null);
-  // The parent remounts this body when the query, vehicle or row versions change.
-  const source = useRef(rows);
-  const pending = loaded.length < Math.min(target, rows.length);
+  // Filter/sort changes remount the parent. Data refreshes keep the current page depth.
+  const pending =
+    snapshot.revision !== revision ||
+    loaded.length < Math.min(target, rows.length);
   useEffect(() => {
     if (!pending) return;
     let active = true;
     async function read() {
-      const list = source.current;
-      if (titleSort && journal && !loaded.length) {
+      const list = rows.slice();
+      if (titleSort && journal) {
         const names = new Map<string, Map<string, string>>();
         for (const id of new Set(list.map((x) => x.r.vehicleId ?? vehicle))) {
           names.set(
@@ -63,37 +88,68 @@ export function JournalRows({
         );
       }
       if (!active) return;
-      const slice = list.slice(loaded.length, target);
+      const slice = list.slice(0, target);
       const records = slice.map((x) => x.r);
+      const key = (r: Expense) =>
+        JSON.stringify([r.vehicleId ?? vehicle, r.id, r.version]);
       if (journal) {
+        const previous = new Map(loaded.map(({ r }) => [key(r), r]));
         await Promise.all(
           [...new Set(records.map((r) => r.vehicleId ?? vehicle))].map(
             async (id) => {
-              const indices = slice.flatMap(({ r }, i) =>
-                (r.vehicleId ?? vehicle) === id ? [i] : [],
-              );
-              const page = await journal.page(
-                id,
-                indices.map((i) => slice[i].r),
-              );
-              indices.forEach(
-                (index, i) => (records[index] = { ...page[i], vehicleId: id }),
-              );
+              const indices: number[] = [];
+              slice.forEach(({ r }, i) => {
+                if ((r.vehicleId ?? vehicle) !== id) return;
+                const cached = previous.get(key(r));
+                if (cached) records[i] = cached;
+                else indices.push(i);
+              });
+              for (
+                let start = 0;
+                active && start < indices.length;
+                start += PAGE
+              ) {
+                const group = indices.slice(start, start + PAGE);
+                const page = await journal.page(
+                  id,
+                  group.map((i) => slice[i].r),
+                );
+                group.forEach(
+                  (index, i) =>
+                    (records[index] = { ...page[i], vehicleId: id }),
+                );
+              }
             },
           ),
         );
       }
       if (!active) return;
-      setLoaded((old) =>
-        old.concat(
-          records.map((r, i) => {
-            const cells = slice[i].cells.slice();
-            if (journal && tab !== 1)
-              cells[1] = (tab === 2 && r.visit?.service) || r.title;
-            return { r, cells };
-          }),
-        ),
-      );
+      const container = body.current?.closest<HTMLElement>(".scroll");
+      if (container && container.scrollTop > 0 && body.current) {
+        const top = container.getBoundingClientRect().top;
+        const unchanged = new Set(records.map(key));
+        const row = Array.from(body.current.rows).find(
+          (el, i) =>
+            unchanged.has(key(loaded[i].r)) &&
+            el.getBoundingClientRect().top >= top,
+        );
+        if (row)
+          anchor.current = {
+            row,
+            container,
+            offset: row.getBoundingClientRect().top - top,
+          };
+      }
+      setError(false);
+      setSnapshot({
+        revision,
+        loaded: records.map((r, i) => {
+          const cells = slice[i].cells.slice();
+          if (journal && tab !== 1)
+            cells[1] = (tab === 2 && r.visit?.service) || r.title;
+          return { r, cells };
+        }),
+      });
     }
     read().catch(() => {
       if (active) setError(true);
@@ -101,7 +157,17 @@ export function JournalRows({
     return () => {
       active = false;
     };
-  }, [target, retry, pending, journal, vehicle, tab, titleSort, loaded.length]);
+  }, [
+    revision,
+    target,
+    retry,
+    pending,
+    journal,
+    vehicle,
+    tab,
+    titleSort,
+    loaded.length,
+  ]);
   useEffect(() => {
     const button = sentinel.current;
     if (!button || pending || error || !window.IntersectionObserver) return;
@@ -116,8 +182,10 @@ export function JournalRows({
   }, [loaded.length, pending, error]);
   return (
     <>
-      <tbody>{loaded.map(({ r, cells }) => children(r, cells))}</tbody>
-      {loaded.length < rows.length && (
+      <tbody ref={body} aria-busy={pending}>
+        {loaded.map(({ r, cells }) => children(r, cells))}
+      </tbody>
+      {(error || loaded.length < rows.length) && (
         <tfoot>
           <tr>
             <td colSpan={columns}>

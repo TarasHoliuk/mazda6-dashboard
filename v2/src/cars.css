@@ -115,14 +115,14 @@
   }
 }
 
-.garage header .import-events.MuiIconButton-root {
+.garage header :is(.import-events, .add-event).MuiIconButton-root {
   color: #e3edff;
   background: #223653;
   width: 44px;
   height: 44px;
   border-radius: 14px;
 }
-.garage header .import-events.MuiIconButton-root:hover {
+.garage header :is(.import-events, .add-event).MuiIconButton-root:hover {
   background: #324e79;
 }
 .car-tile .car-row:last-child {

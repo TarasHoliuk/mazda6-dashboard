@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Expense, Vehicle, Visit } from "./types";
 
+export type PhotoSet = { images: string[]; revision: string };
 export const PAGE = 50;
 type Tagged = { tag: string; ord: number };
 type Indexed = Pick<
@@ -123,6 +124,40 @@ export class Journal {
   private names = new Map<string, Map<string, string>>();
   private pending = new Map<string, Promise<Expense[]>>();
   private epoch = 0;
+  async readPhotos(car: string, item: string): Promise<PhotoSet> {
+    const { data, error } = await this.client.rpc("manage_photos", {
+      car,
+      item,
+    });
+    if (error || !data || !Array.isArray(data.images) || !data.revision)
+      throw new Error();
+    return data;
+  }
+  async savePhotos(
+    car: string,
+    item: string,
+    expected: string,
+    keep_pages: number[],
+    additions: string[],
+  ): Promise<number> {
+    const { data, error } = await this.client.rpc("manage_photos", {
+      car,
+      item,
+      expected,
+      keep_pages,
+      additions,
+    });
+    if (error?.code === "PT409")
+      throw Error(
+        "Фото вже змінилися. Закрийте вікно документів і відкрийте його ще раз.",
+      );
+    if (error?.code === "PT413")
+      throw Error(
+        "Сховище фото заповнено. Видаліть непотрібні фото й повторіть спробу.",
+      );
+    if (error || typeof data?.count !== "number") throw new Error();
+    return data.count;
+  }
   async photos(car: string, item: string): Promise<string[]> {
     const { data, error } = await this.client.rpc("event_photos", {
       car,

@@ -48,6 +48,10 @@ const clearSlot = {
 type Props = {
   car: Vehicle;
   vehiclePicker?: React.ReactNode;
+  attachments?: React.ReactNode;
+  draft?: Draft;
+  keep?: (draft: Draft) => Promise<void>;
+  seed?: Expense;
   initial?: Expense;
   onClose: () => void;
   onSave: (event: Expense) => Promise<void>;
@@ -78,12 +82,16 @@ export default function EventEditor({
   car,
   vehiclePicker,
   initial,
+  seed,
+  attachments,
+  draft,
+  keep,
   onClose,
   onSave,
 }: Props) {
   const compact = useMediaQuery("(max-width:600px)");
   const form = useRef<HTMLFormElement>(null);
-  const [d, setDraft] = useState(() => startDraft(initial));
+  const [d, setDraft] = useState(() => draft ?? startDraft(initial ?? seed));
   const [tag, setTag] = useState("");
   const [seen, setSeen] = useState<Record<string, boolean>>({});
   const [attempted, setAttempted] = useState(false);
@@ -118,7 +126,7 @@ export default function EventEditor({
     };
   }
   function choose(
-    key: "category" | "station" | "source" | "service",
+    key: "fuel_type" | "category" | "station" | "source" | "service",
     label: string,
     options: string[],
   ) {
@@ -138,7 +146,7 @@ export default function EventEditor({
           <TextField
             {...params}
             {...field(key)}
-            required
+            required={key !== "fuel_type"}
             label={label}
             placeholder="Виберіть або введіть"
           />
@@ -198,6 +206,9 @@ export default function EventEditor({
       return;
     }
     const warning = [
+      seed &&
+        items.some((x) => x.date === event.date && x.paid === event.paid) &&
+        "Є запис на цю дату й суму. Додати ще один?",
       changingType && "Підтвердьте зміну типу запису.",
       odometerWarning(event, items, initial),
     ]
@@ -248,7 +259,11 @@ export default function EventEditor({
         sx={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}
       >
         <DialogTitle id="event-editor-title" sx={{ fontWeight: 700, pb: 1.5 }}>
-          {initial ? "Редагувати запис" : "Додати запис"}
+          {seed
+            ? "Не підтверджено"
+            : initial
+              ? "Редагувати запис"
+              : "Додати запис"}
           <Typography
             component="span"
             variant="body2"
@@ -259,6 +274,7 @@ export default function EventEditor({
           </Typography>
         </DialogTitle>
         <DialogContent dividers>
+          {attachments}
           <Stack
             spacing={2.4}
             component="fieldset"
@@ -272,7 +288,9 @@ export default function EventEditor({
                 select
                 label="Тип запису"
                 disabled={
-                  initial?.kind === "fuel" || initial?.kind === "mileage"
+                  !!seed ||
+                  initial?.kind === "fuel" ||
+                  initial?.kind === "mileage"
                 }
                 required
                 value={d.kind}
@@ -346,6 +364,17 @@ export default function EventEditor({
                       "OKKO",
                       "UKRNAFTA",
                     ])}
+                    {choose(
+                      "fuel_type",
+                      "Тип пального",
+                      items.map((x) => x.fuel_type ?? ""),
+                    )}
+                    {amount(
+                      "gross_uah",
+                      "За пальне до знижки, ₴",
+                      d.gross_uah,
+                      (gross_uah) => update({ gross_uah }),
+                    )}
                     {amount(
                       "liters",
                       "Обсяг, л",
@@ -410,7 +439,16 @@ export default function EventEditor({
                   !errors.paid &&
                   !errors.liters && (
                     <Typography color="text.secondary" variant="body2">
-                      {format(event.paid / event.liters)} ₴/л
+                      Сплачено {format(event.paid / event.liters)} ₴/л
+                      {event.gross_uah != null && !errors.gross_uah && (
+                        <>
+                          {" "}
+                          · До знижки {format(
+                            event.gross_uah / event.liters,
+                          )}{" "}
+                          ₴/л · Знижка {format(event.gross_uah - event.paid)} ₴
+                        </>
+                      )}
                     </Typography>
                   )}
                 {(fuel || visit || d.odometer !== "") &&
@@ -651,8 +689,30 @@ export default function EventEditor({
         )}
         <DialogActions sx={{ p: 2 }}>
           <Button disabled={busy} onClick={onClose} color="inherit">
-            Скасувати
+            {seed ? "Закрити" : "Скасувати"}
           </Button>
+          {keep && (
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await keep({
+                    ...d,
+                    tags: tag.trim() ? [...d.tags, tag] : d.tags,
+                  });
+                  onClose();
+                } catch {
+                  setFailure("Не вдалося зберегти чернетку. Спробуйте ще раз.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Зберегти чернетку
+            </Button>
+          )}
           <Button disabled={busy} type="submit" variant="contained">
             {busy
               ? "Збереження…"
@@ -660,7 +720,9 @@ export default function EventEditor({
                 ? changingType
                   ? "Змінити тип і зберегти"
                   : "Підтвердити й зберегти"
-                : "Зберегти"}
+                : seed
+                  ? "Підтвердити й зберегти"
+                  : "Зберегти"}
           </Button>
         </DialogActions>
       </Box>

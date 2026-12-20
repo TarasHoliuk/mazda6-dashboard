@@ -1,3 +1,4 @@
+import Photos from "./Photos";
 import { JournalRows } from "./JournalRows";
 import type { Journal } from "./journal";
 import { driving, stationColor, stationName } from "./fuel";
@@ -858,6 +859,15 @@ export default function Dashboard({
                   ))}
                 </TextField>
               ) : undefined
+            }
+            attachments={
+              dialog.action === "edit" &&
+              journal && (
+                <Photos
+                  key={dialog.item.id}
+                  load={() => journal.photos(car.vehicle_id, dialog.item.id)}
+                />
+              )
             }
             initial={dialog.action === "new" ? undefined : dialog.item}
             onSave={save}

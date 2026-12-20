@@ -39,6 +39,8 @@ export function csv(rows: Expense[]) {
     "Запчастини (JSON)",
     "Коментарі",
     "Примітка",
+    "Тип пального",
+    "До знижки, ₴",
   ];
   const lines = rows.map((r) => {
     const v = r.visit;
@@ -63,6 +65,8 @@ export function csv(rows: Expense[]) {
       parts.length ? JSON.stringify(parts) : "",
       [...new Set([...r.comments, ...(v?.comments ?? [])])].join("\n"),
       r.note,
+      r.fuel_type,
+      r.gross_uah,
     ];
   });
   return (

@@ -93,6 +93,7 @@ const csvRow = (changes = {}) => {
     "",
     "",
     "Один\nДва",
+    "", "",
     "",
   ];
   return Object.assign(fields, changes)

@@ -1,0 +1,97 @@
+"""Run in the existing a52-lab/full environment. Only use private config."""
+import base64, hashlib, json, os, secrets, sys, time, urllib.request
+from pathlib import Path
+from io import BytesIO
+from PIL import Image,ImageOps
+
+config=Path.home()/'.vidmitka-device'
+def setup(url,key):
+    os.umask(0o077)
+    token=secrets.token_hex(32)
+    pair=secrets.token_hex(16)
+    with config.open('x') as f:
+        json.dump(dict(url=url,key=key,token=token),f)
+    print(hashlib.sha256(token.encode()).hexdigest(),hashlib.sha256(pair.encode()).hexdigest(),pair)
+
+def read(photo):
+    with Image.open(BytesIO(base64.b64decode(photo,validate=True))) as img:
+        if img.format not in ('JPEG','PNG','WEBP') or min(img.size)<96 or max(img.size)>2400:
+            raise ValueError()
+        return ImageOps.exif_transpose(img).convert('L')
+
+def uah(kop):
+    return None if kop is None else kop/100
+
+def process(mode,photos):
+    from receipts import extract
+    if mode!='visit':
+        f=extract(read(photos[0]),mode)
+        if 'arithmetic' in f['flags'] or f['nonfuel_kop'] and f['nonfuel_kop']<0:
+            raise ValueError()
+        note='Перевірте тип пального, літри та суму.'
+        if f['paid_fuel_kop'] is None:
+            note='Талони. Перевірте, чи була нова оплата. Не дублюйте покупку талонів.'
+        elif f['nonfuel_kop']:
+            note+=f" Інші товари на {uah(f['nonfuel_kop']):.2f} ₴ виключені."
+        if f['before_kop'] is None:note+=' Ціну до знижки не підтверджено.'
+        return dict(kind='fuel',station=f['brand'] or '',fuel_type=f['fuel_ocr'],
+                    liters=f['ml']/1000,paid=uah(f['paid_fuel_kop']),gross_uah=uah(f['before_kop']),
+                    date=f['date'],note=note)
+    from visits import parse,event,vision
+    docs=[]
+    for i,p in enumerate(photos,1):
+        im=read(p)
+        if im.width>im.height:im=im.transpose(Image.Transpose.ROTATE_90)
+        d,pending=parse(im,i)
+        for idx,crop in pending[:2]:
+            try:
+                retry=vision(crop)
+                if retry and len(retry)<=500:d['rows'][idx]['retry']=retry
+            except Exception:pass
+        docs.append(d)
+    v=event(list(range(1,len(docs)+1)),docs)
+    warnings='Звірте назви, кількість, артикули й дату. Перевірте наявні візити.'
+    if not v['totals_match']:warnings+=' Підсумки не підтверджено. Вкажіть суму вручну.'
+    if any(not d['rows'] and not d['notes'] for d in docs):warnings+=' Додаткову сторінку не розпізнано. Перевірте рекомендації з фото.'
+    if 'conflicting_notes' in v['review']:warnings+=' Рекомендації відрізняються між фото.'
+    def item(r):
+        code=r.get('article_candidate') or r.get('code_candidate')
+        name=r['name'] or ''
+        return dict(name=(name+' '+code if code and code not in name else name), amount_uah=uah(r['amount_kop']))
+    return dict(kind='visit',date=v['date'] or '',odometer_km=v['km'],note=warnings,
+        comments=[v['comment']] if v['comment'] else [],paid=uah(v['total_kop']) if v['totals_match'] else None,
+        visit=dict(service=v['service'] or '',labor=[item(r) for r in v['works']],
+        parts=[dict(**item(r),quantity=r.get('quantity'),unit='шт.',unit_price_uah=uah(r.get('unit_price_kop'))) for r in v['parts']]))
+
+def run():
+    import fcntl
+    lock=config.open()
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    c=json.load(lock)
+    def rpc(**params):
+        req=urllib.request.Request(c['url']+'/rest/v1/rpc/ai_work',
+            data=json.dumps(dict(token=c['token'],**params)).encode(),
+            headers={'apikey':c['key'],'Content-Type':'application/json'})
+        with urllib.request.urlopen(req,timeout=30) as res:return json.load(res)
+    delay=5
+    while True:
+        try:
+            job=rpc()
+            delay=5
+            if not job:
+                time.sleep(25)
+                continue
+            try:answer=process(job['mode'],job['photos'])
+            except Exception:answer={'error':'unreadable'}
+            if job.get('explanation'):
+                from intent import hints
+                answer['hint']=hints(job['explanation'])
+            rpc(j=job['id'],ticket=job['ticket'],answer=answer)
+            del job,answer
+        except Exception:
+            time.sleep(delay)
+            delay=min(delay*2,120)
+
+if __name__=='__main__':
+    if len(sys.argv)==4 and sys.argv[1]=='setup':setup(*sys.argv[2:])
+    else:run()

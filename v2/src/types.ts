@@ -12,6 +12,8 @@ export interface Expense {
   category: string;
   title: string;
   paid: number | null;
+  fuel_type?: string | null;
+  gross_uah?: number | null;
   liters: number | null;
   status: string;
   note: string;

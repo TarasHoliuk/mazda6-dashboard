@@ -34,7 +34,7 @@ def fuel_parse(lines,source):
    a,b,*_=next(row for row in lines if row[1]>y and re.search(label,row[2]))
    return money(number(next(v for x,j,v,c in lines if x>a and abs(b-j)<10 and re.search(r'\d',v))))
   ml=lit(next(v for x,j,v,c in lines if j>y and re.fullmatch(r'\d+[.]\d+',v)))
-  amount=value('Сума')
+  amount=value('[СC][уy][мm][аa]')
   if source=='fishka':
    paid=amount
    a,b,*_=next(row for row in lines if 'Витрачено' in row[2])

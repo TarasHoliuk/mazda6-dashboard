@@ -68,15 +68,24 @@ def run():
     lock=config.open()
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     c=json.load(lock)
-    def rpc(**params):
-        req=urllib.request.Request(c['url']+'/rest/v1/rpc/ai_work',
+    def rpc(endpoint="ai_work",**params):
+        req=urllib.request.Request(c['url']+'/rest/v1/rpc/'+endpoint,
             data=json.dumps(dict(token=c['token'],**params)).encode(),
             headers={'apikey':c['key'],'Content-Type':'application/json'})
         with urllib.request.urlopen(req,timeout=30) as res:return json.load(res)
     delay=5
     while True:
         try:
-            job=rpc()
+            job=rpc("assistant_work")
+            if job.get("mode")=="chat":
+                try:
+                    from chat import interpret
+                    result=interpret(job["text"])
+                except Exception:
+                    result={"error":"unavailable"}
+                rpc("assistant_work",j=job["id"],ticket=job["ticket"],answer=result)
+                del job,result
+                continue
             delay=5
             if not job:
                 time.sleep(25)

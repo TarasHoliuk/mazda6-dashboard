@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Button, Stack, Typography } from "@mui/material";
+import { Thumbnails } from "./DocumentPhotos";
+import { Alert, Button, Stack, Typography } from "@mui/material";
 export default function Photos({
   load,
   auto = false,
@@ -7,7 +8,7 @@ export default function Photos({
   load: () => Promise<string[]>;
   auto?: boolean;
 }) {
-  const [zoom, enlarge] = useState<number>();
+  const [attempt, retry] = useState(0);
   const [read] = useState(() => load);
   const [open, toggle] = useState(auto),
     [files, set] = useState<string[]>(),
@@ -26,44 +27,31 @@ export default function Photos({
     return () => {
       live = false;
     };
-  }, [open, files, read]);
+  }, [open, files, read, attempt]);
+  if (!open)
+    return (
+      <Button type="button" onClick={() => toggle(true)}>
+        Фото документа
+      </Button>
+    );
   return (
     <Stack spacing={1} sx={{ mb: 1 }}>
-      <Button type="button" onClick={() => toggle(!open)}>
-        {open ? "Згорнути фото" : "Фото документа"}
-      </Button>
-      {open &&
-        (error ? (
-          <Typography>Фото недоступні</Typography>
-        ) : !files ? (
-          <Typography>Завантаження…</Typography>
-        ) : !files.length ? (
-          <Typography>Фото відсутні</Typography>
-        ) : (
-          files.map((photo, i) => (
-            <div key={i}>
-              <Button
-                type="button"
-                onClick={() => enlarge(zoom === i ? undefined : i)}
-              >
-                Фото {i + 1} · {zoom === i ? "Вмістити" : "Збільшити"}
-              </Button>
-              <div style={{ overflow: "auto", maxHeight: "65vh" }}>
-                <img
-                  style={{
-                    display: "block",
-                    width: zoom === i ? "auto" : "100%",
-                    maxWidth: "none",
-                    cursor: zoom === i ? "zoom-out" : "zoom-in",
-                  }}
-                  onClick={() => enlarge(zoom === i ? undefined : i)}
-                  src={"data:image/jpeg;base64," + photo}
-                  alt={"Документ " + (i + 1)}
-                />
-              </div>
-            </div>
-          ))
-        ))}
+      {error ? (
+        <Alert
+          severity="warning"
+          action={
+            <Button onClick={() => retry((x) => x + 1)}>Повторити</Button>
+          }
+        >
+          Фото недоступні
+        </Alert>
+      ) : !files ? (
+        <Typography>Завантаження…</Typography>
+      ) : !files.length ? (
+        <Typography>Фото відсутні</Typography>
+      ) : (
+        <Thumbnails images={files} />
+      )}
     </Stack>
   );
 }

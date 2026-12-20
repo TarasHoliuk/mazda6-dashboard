@@ -271,6 +271,7 @@ try {
   assert.equal(exported[0].title,sample.title);
   await db.exec(await file("v12"));
   await db.exec(await file("v13"));
+  await db.exec(await file("v14"));
   await db.exec("insert into autostat_private.ai_device(secret_hash,pair_hash) values(encode(sha256('worker'),'hex'),encode(sha256('example'),'hex'))");
   await login(alice);
   const job=randomUUID();
@@ -338,6 +339,30 @@ try {
     assert.deepEqual(images,i?pics.slice(2):pics.slice(0,2));
   }
   await login(bob);assert.deepEqual(await counts(),{});await login(alice);
+  const manage=async(revision=null,keep=null,add=[])=> (await run(
+    "select public.manage_photos($1,$2,$3,$4,$5) r",replacement,job,revision,keep,JSON.stringify(add)))[0].r;
+  const jpeg=Buffer.from([255,216,255,...Array(64).fill(1),255,217]).toString("base64");
+  const originalPhotos=await manage();
+  const beforePhotos=await ledger(replacement);
+  await login(bob);
+  assert.deepEqual((await manage()).images,[]);
+  await fail(manage(originalPhotos.revision,[]),"42501");
+  await db.exec("reset role;set role anon");
+  await fail(manage(),"42501");
+  await login(alice);
+  await fail(manage(originalPhotos.revision,[2]),"22023");
+  await fail(manage(originalPhotos.revision,[0,0]),"22023");
+  await fail(manage(originalPhotos.revision,[],["bogus"]),"22023");
+  assert.equal((await manage(originalPhotos.revision,[1],[jpeg,jpeg])).count,2);
+  assert.deepEqual(await photos(),[originalPhotos.images[1],jpeg]);
+  await fail(manage(originalPhotos.revision,[]),"PT409");
+  await manage((await manage()).revision,[]);
+  assert.deepEqual(await photos(),[]);
+  assert.equal((await counts())[job],undefined);
+  await manage((await manage()).revision,[],[jpeg]);
+  assert.deepEqual(await photos(),[jpeg]);
+  assert.deepEqual(await ledger(replacement),beforePhotos);
+  console.log("PASS independent photo add, remove, replace, duplicate, stale update, isolation and unchanged ledger");
   await remove(replacement,job,1);
   assert.deepEqual(await photos(),[]);
   console.log("PASS AI owner, leases, replay, atomic review and fuel");

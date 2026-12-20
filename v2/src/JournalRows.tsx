@@ -91,7 +91,7 @@ export function JournalRows({
       const slice = list.slice(0, target);
       const records = slice.map((x) => x.r);
       const key = (r: Expense) =>
-        JSON.stringify([r.vehicleId ?? vehicle, r.id, r.version]);
+        JSON.stringify([r.vehicleId ?? vehicle, r.id, r.version, r.photoCount]);
       if (journal) {
         const previous = new Map(loaded.map(({ r }) => [key(r), r]));
         await Promise.all(

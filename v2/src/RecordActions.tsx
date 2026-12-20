@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
   Alert,
+  Tabs,
+  Tab,
   Badge,
   Button,
   Dialog,
@@ -112,6 +114,7 @@ export function RecordDialog({
   close: () => void;
 }) {
   const list = item.comments ?? item.visit?.comments ?? [];
+  const [section, select] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit() {
@@ -150,20 +153,38 @@ export function RecordDialog({
         <p style={{ overflowWrap: "anywhere" }}>
           {item.title} · {item.paid?.toLocaleString("uk-UA")} ₴
         </p>
+        {!remove && photos && list.length > 0 && (
+          <Tabs
+            value={section}
+            onChange={(_, v) => select(v)}
+            aria-label="Деталі запису"
+            sx={{ mb: 2, borderBottom: "1px solid var(--edge)" }}
+          >
+            <Tab label={"Коментарі · " + list.length} />
+            <Tab label={"Фото · " + (item.photoCount ?? "")} />
+          </Tabs>
+        )}
         {remove ? (
           <p>
-            Запис зникне з усіх вкладок разом із коментарями
+            Запис зникне з усіх вкладок разом із фото та коментарями
             {item.visit ? ", роботами та запчастинами" : ""}. Відновити його в
             застосунку буде неможливо.
           </p>
-        ) : (
-          <ul style={{ overflowWrap: "anywhere" }}>
+        ) : list.length && section === 0 ? (
+          <ul
+            style={{
+              overflowWrap: "anywhere",
+              whiteSpace: "pre-wrap",
+              paddingLeft: 20,
+            }}
+          >
             {list.map((line, i) => (
               <li key={i}>{line}</li>
             ))}
           </ul>
+        ) : (
+          photos
         )}
-        {!remove && photos}
         {error && <Alert severity="error">{error}</Alert>}
       </DialogContent>
       <DialogActions>

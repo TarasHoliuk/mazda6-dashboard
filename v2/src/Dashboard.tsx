@@ -1,4 +1,5 @@
 import Photos from "./Photos";
+import { DocumentManager } from "./DocumentPhotos";
 import { JournalRows } from "./JournalRows";
 import type { Journal } from "./journal";
 import { driving, stationColor, stationName } from "./fuel";
@@ -765,7 +766,7 @@ export default function Dashboard({
                     }
                   </th>
                 ))}
-                {["Коментар", "Редагувати", "Видалити"].map((label) => (
+                {["Коментар і фото", "Редагувати", "Видалити"].map((label) => (
                   <th
                     className="action-cell"
                     key={label}
@@ -863,9 +864,13 @@ export default function Dashboard({
             attachments={
               dialog.action === "edit" &&
               journal && (
-                <Photos
+                <DocumentManager
                   key={dialog.item.id}
-                  load={() => journal.photos(car.vehicle_id, dialog.item.id)}
+                  car={car.vehicle_id}
+                  item={dialog.item.id}
+                  count={dialog.item.photoCount}
+                  journal={journal}
+                  refresh={refresh}
                 />
               )
             }

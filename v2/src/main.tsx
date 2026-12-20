@@ -624,6 +624,14 @@ function Garage({
           </Tabs>
         </nav>
         <div className="actions">
+          {client && !demo && !profile && !error && fleet.length === 1 && (
+            <AIInbox
+              key={fleet[0].vehicle_id}
+              car={fleet[0]}
+              client={client}
+              reload={() => load(true)}
+            />
+          )}
           {!!cars?.length && !error && (
             <ImportButton
               onClick={() =>
@@ -711,18 +719,6 @@ function Garage({
         </div>
       </header>
       {alert}
-      {client &&
-        !demo &&
-        !profile &&
-        fleet.length === 1 &&
-        page.searchParams.get("ai") === "1" && (
-          <AIInbox
-            key={fleet[0].vehicle_id}
-            car={fleet[0]}
-            client={client}
-            reload={() => load(true)}
-          />
-        )}
       {profile && panel}
       {orphan && (
         <Alert

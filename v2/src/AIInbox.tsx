@@ -152,7 +152,7 @@ export default function AIInbox({
       rows.length > 0 &&
       (job.result?.action === "attach" ||
         (rows[0].reasons.includes("назва") &&
-          /останн|перш|наявн|існуюч|прикріп/i.test(
+          /наявн|існуюч|прикріп/i.test(
             job.result?.scope ?? job.explanation ?? "",
           )) ||
         (rows[0].score >= 7 && rows[0].reasons.length >= 2))

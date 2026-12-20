@@ -16,9 +16,16 @@ export function rank(
   visit: boolean | null,
 ) {
   const text = normalize(message);
-  const order = /перш|найраніш|first/u.test(text)
+  // "перші два фото до останнього візиту" describes two distinct orders.
+  const eventText = message
+    .toLowerCase()
+    .replace(
+      /(?:перш|останн|найраніш|найпізніш|друг|трет)[а-яіїєґ]*\s+(?:\d+|два|дві|три|чотири|п.ять|шість|сім|вісім|фото|знім|сторін|скр[иі]н|зображ)|(?:first|last)\s+(?:\d+|two|three|photos?|images?)/gu,
+      "",
+    );
+  const order = /перш|найраніш|first/u.test(eventText)
     ? "first"
-    : /останн|найпізніш|last/u.test(text)
+    : /останн|найпізніш|last/u.test(eventText)
       ? "last"
       : undefined;
   const rows = items.filter((r) =>

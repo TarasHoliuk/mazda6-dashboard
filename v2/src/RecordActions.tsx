@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Alert,
+  Badge,
   Button,
   Dialog,
   DialogTitle,
@@ -35,31 +36,58 @@ export function RowActions({
   return (
     <>
       {actions.map(([action, label, path]) => {
-        const disabled = action === "comment" && !item.comments.length;
+        const count = action === "comment" ? item.photoCount : 0;
+        const disabled =
+          action === "comment" && !item.comments.length && count === 0;
+        const caption = count
+          ? (item.comments.length ? "Коментар і фото" : "Фото") +
+            " (" +
+            count +
+            ")"
+          : label;
         return (
           <td key={action} className="action-cell">
-            <Tooltip title={disabled ? "Коментаря немає" : label}>
+            <Tooltip title={disabled ? "Немає коментаря чи фото" : caption}>
               <span style={{ display: "inline-flex" }}>
                 <IconButton
-                  aria-label={label + " — " + item.title}
+                  aria-label={caption + " — " + item.title}
                   disabled={disabled}
                   className={"row-" + action}
                   size="small"
                   onClick={() => onAction(action)}
                 >
-                  <svg
-                    width="19"
-                    height="19"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                  <Badge
+                    badgeContent={count}
+                    color="primary"
+                    sx={{
+                      "& .MuiBadge-badge": {
+                        minWidth: 15,
+                        height: 15,
+                        fontSize: 10,
+                        p: 0,
+                      },
+                    }}
                   >
-                    <path d={path} />
-                  </svg>
+                    <svg
+                      width="19"
+                      height="19"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path
+                        d={
+                          count
+                            ? "M3 5h18v14H3z M3 16l6-6 5 5 3-3 4 4 M16 9h.01"
+                            : path
+                        }
+                      />
+                    </svg>
+                  </Badge>
                 </IconButton>
               </span>
             </Tooltip>
@@ -71,12 +99,14 @@ export function RowActions({
 }
 
 export function RecordDialog({
+  photos,
   item,
   remove,
   onDelete,
   close,
 }: {
   item: Expense;
+  photos?: React.ReactNode;
   remove: boolean;
   onDelete: (event: Expense) => Promise<void>;
   close: () => void;
@@ -108,7 +138,13 @@ export function RecordDialog({
       onClose={busy ? undefined : close}
     >
       <DialogTitle id="record-title">
-        {remove ? "Видалити запис?" : "Коментар"}
+        {remove
+          ? "Видалити запис?"
+          : photos
+            ? list.length
+              ? "Коментар і фото"
+              : "Фото документа"
+            : "Коментар"}
       </DialogTitle>
       <DialogContent>
         <p style={{ overflowWrap: "anywhere" }}>
@@ -127,6 +163,7 @@ export function RecordDialog({
             ))}
           </ul>
         )}
+        {!remove && photos}
         {error && <Alert severity="error">{error}</Alert>}
       </DialogContent>
       <DialogActions>

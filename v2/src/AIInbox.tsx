@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogContent,
   Stack,
-  MenuItem,
+  Tooltip,
   TextField,
   Typography,
 } from "@mui/material";
@@ -17,6 +17,8 @@ import { rank, type Hint } from "./match";
 import EventEditor from "./EventEditor";
 
 const sources = {
+  auto: "Документи",
+  receipt: "Чек або скриншот",
   paper: "Паперовий чек",
   fishka: "Fishka",
   ukrnafta: "Укрнафта",
@@ -30,7 +32,13 @@ type Job = {
   draft?: import("./eventDraft").Draft;
   explanation?: string;
   attach?: boolean;
-  result?: Expense & { hint?: Hint };
+  result?: Expense & {
+    hint?: Hint;
+    action?: string;
+    scope?: string;
+    document?: string;
+    pages?: number[];
+  };
 };
 type Status = { paired: boolean; online: boolean; jobs?: Job[] };
 const labels = {
@@ -86,7 +94,7 @@ async function encode(file: File) {
   const image = await createImageBitmap(file);
   try {
     const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-    if (scale === 1 && file.type === "image/jpeg" && file.size < 800000) {
+    if (scale === 1 && file.type === "image/jpeg" && file.size < 630000) {
       const scan = scanBytes(new Uint8Array(await file.arrayBuffer()));
       if (scan) return scan;
     }
@@ -97,7 +105,11 @@ async function encode(file: File) {
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(image, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.93).split(",")[1];
+    for (const quality of [0.93, 0.84, 0.74, 0.62]) {
+      const encoded = c.toDataURL("image/jpeg", quality).split(",")[1];
+      if (encoded.length < 850000) return encoded;
+    }
+    throw Error("Зменште розмір фото.");
   } finally {
     image.close();
   }
@@ -115,14 +127,41 @@ export default function AIInbox({
   const [open, show] = useState(false),
     [state, set] = useState<Status>(),
     [pair, code] = useState("");
-  const [mode, select] = useState<Mode>("visit"),
-    [files, choose] = useState<File[]>([]),
-    [groups, group] = useState("");
+  const [files, choose] = useState<File[]>([]);
   const [error, fail] = useState(""),
     [busy, lock] = useState(false),
     [seed, edit] = useState<Expense>();
   const [explanation, describe] = useState("");
-  const [attach, only] = useState(false);
+  function candidates(job: Job) {
+    return rank(
+      job.mode === "receipt" || job.mode === "auto"
+        ? car.ledger.items.map((x) => ({ ...x, title: x.title || x.category }))
+        : car.ledger.items,
+      job.result ?? ({} as Expense),
+      job.result?.scope ?? job.explanation ?? "",
+      job.mode === "receipt" || job.mode === "auto"
+        ? null
+        : job.mode === "visit",
+    );
+  }
+  function suggestAttach(job: Job) {
+    if (job.attach || job.state === "failed") return true;
+    if (job.draft || job.result?.action === "new") return false;
+    const rows = candidates(job);
+    return (
+      rows.length > 0 &&
+      (job.result?.action === "attach" ||
+        (rows[0].reasons.includes("назва") &&
+          /останн|перш|наявн|існуюч|прикріп/i.test(
+            job.result?.scope ?? job.explanation ?? "",
+          )) ||
+        (rows[0].score >= 7 && rows[0].reasons.length >= 2))
+    );
+  }
+  function review(job: Job) {
+    if (suggestAttach(job)) pick(job);
+    else if (job.result) edit({ ...job.result, id: job.id });
+  }
   const [matching, pick] = useState<Job>();
   const pending = useRef(new Set<string>());
   useEffect(() => {
@@ -132,8 +171,7 @@ export default function AIInbox({
     );
     if (job) {
       pending.current.delete(job.id);
-      if (job.attach) pick(job);
-      else edit({ ...job.result!, id: job.id });
+      review(job);
     }
   }, [state, open, busy, seed, matching]);
   const seq = useRef(0);
@@ -172,7 +210,7 @@ export default function AIInbox({
   useEffect(() => {
     if (!open || busy || seed) return;
     const refresh = () => {
-      if (!document.hidden)
+      if (!document.hidden && !matching)
         rpc("list").catch(() => fail("Черга недоступна. Повторюємо запит…"));
     };
     refresh();
@@ -181,46 +219,26 @@ export default function AIInbox({
       clearInterval(timer);
       seq.current++;
     };
-  }, [open, busy, seed]);
+  }, [open, busy, seed, matching]);
   async function send() {
-    const nums = groups.trim().split(/[ ,]+/).map(Number);
-    if (
-      nums.length !== files.length ||
-      nums.some((x) => !Number.isInteger(x) || x < 1 || x > 8)
-    )
-      throw Error("Вкажіть номер події для кожного фото.");
-    const batches = [];
-    for (const n of new Set(nums)) {
-      const list = files.filter((_, i) => nums[i] === n);
-      if (list.length > (mode === "visit" ? 3 : 1))
-        throw Error("До трьох фото на акт або один чек на заправку.");
-      const photos = [];
-      for (const f of list) photos.push(await encode(f));
-      if (photos.join("").length > 2599900)
-        throw Error("Зменште розмір фото цієї події.");
-      batches.push({ j: crypto.randomUUID(), mode, photos });
-    }
+    const photos = [];
+    for (const f of files) photos.push(await encode(f));
+    const j = crypto.randomUUID();
+    const data = await rpc("submit", {
+      j,
+      mode: "auto",
+      photos,
+      entry: { explanation },
+    });
+    if (!data.jobs?.some((job) => job.id === j))
+      throw Error("Перевірте чергу.");
+    pending.current.add(j);
     choose([]);
     describe("");
-    group("");
-    for (const b of batches) {
-      try {
-        const data = await rpc("submit", {
-          ...b,
-          entry: {
-            explanation,
-            attach: attach || /прикріп|долучи|прив.яж/i.test(explanation),
-          },
-        });
-        pending.current.add(b.j);
-        if (!data.jobs?.some((job) => job.id === b.j)) throw Error();
-      } catch {
-        throw Error(
-          "Можливе часткове завантаження. Перевірте чергу перед повтором.",
-        );
-      }
-    }
   }
+  const status = state?.online
+    ? "AI-сервер на зв’язку"
+    : "AI-сервер тимчасово недоступний. Запит буде опрацьовано, коли сервер знову буде на зв’язку.";
   return (
     <>
       <Button onClick={() => show(true)}>Розпізнати документ · β</Button>
@@ -230,7 +248,27 @@ export default function AIInbox({
         fullWidth
         maxWidth="sm"
       >
-        <DialogTitle>Документи · {car.vehicle_name}</DialogTitle>
+        <DialogTitle>
+          Документи · {car.vehicle_name}{" "}
+          {state?.paired && (
+            <Tooltip title={status} arrow>
+              <span
+                role="status"
+                aria-label={status}
+                tabIndex={0}
+                style={{
+                  display: "inline-block",
+                  marginLeft: 6,
+                  width: 11,
+                  height: 11,
+                  borderRadius: "50%",
+                  background: state.online ? "#169749" : "#d23939",
+                  cursor: "help",
+                }}
+              />
+            </Tooltip>
+          )}
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {error && <Alert severity="warning">{error}</Alert>}
@@ -258,45 +296,6 @@ export default function AIInbox({
             )}
             {state?.paired && (
               <>
-                <Typography>
-                  {state.online
-                    ? "Сервер на зв’язку"
-                    : "Сервер офлайн · завдання в черзі"}
-                </Typography>
-                <Typography variant="body2">
-                  Документи передаються через Supabase на прив’язаний телефон.
-                  Фото зберігаються з чернеткою, після підтвердження залишаються
-                  в записі. До цього витрата не впливає на статистику.
-                </Typography>
-                <TextField
-                  select
-                  disabled={busy}
-                  label="Дія"
-                  value={attach ? "attach" : "create"}
-                  onChange={(e) => only(e.target.value === "attach")}
-                >
-                  <MenuItem value="create">Новий запис</MenuItem>
-                  <MenuItem value="attach">
-                    Прикріпити до наявного запису
-                  </MenuItem>
-                </TextField>
-                <TextField
-                  select
-                  disabled={busy}
-                  label="Джерело"
-                  value={mode}
-                  onChange={(e) => {
-                    select(e.target.value as Mode);
-                    choose([]);
-                    group("");
-                  }}
-                >
-                  {Object.entries(sources).map(([k, v]) => (
-                    <MenuItem key={k} value={k}>
-                      {v}
-                    </MenuItem>
-                  ))}
-                </TextField>
                 <Button component="label" variant="outlined" disabled={busy}>
                   Вибрати фото (до 8)
                   <input
@@ -312,11 +311,6 @@ export default function AIInbox({
                         return;
                       }
                       choose(next);
-                      group(
-                        next
-                          .map((_, i) => (mode === "visit" ? 1 : i + 1))
-                          .join(" "),
-                      );
                       fail("");
                     }}
                   />
@@ -328,21 +322,14 @@ export default function AIInbox({
                       label="Пояснення для звірки"
                       value={explanation}
                       onChange={(e) => describe(e.target.value.slice(0, 1500))}
-                      helperText="Зберігається з чернетками пакета. Групування задайте номерами."
+                      minRows={2}
+                      placeholder="Наприклад, перші два фото з останнього візиту BRS, решта — чеки заправок"
                     />
                     {files.map((f, i) => (
                       <Typography variant="body2" key={i}>
                         {i + 1}. {f.name}
                       </Typography>
                     ))}
-                    {mode === "visit" && (
-                      <TextField
-                        label="Номери візитів у порядку фото"
-                        helperText="Наприклад, 1 1 2 2 для двох актів по два фото"
-                        value={groups}
-                        onChange={(e) => group(e.target.value)}
-                      />
-                    )}
                     <Button
                       disabled={busy}
                       variant="contained"
@@ -355,25 +342,47 @@ export default function AIInbox({
                 {state.jobs?.map((job, i) => (
                   <Stack key={job.id} spacing={1}>
                     <Typography>
-                      {i + 1}. {sources[job.mode]} · {labels[job.state]}
+                      {i + 1}.{" "}
+                      {job.result?.document === "notes"
+                        ? "Рекомендації СТО"
+                        : job.result?.document === "unknown"
+                          ? "Тип не визначено"
+                          : sources[job.mode]}{" "}
+                      · {labels[job.state]}
                     </Typography>
-                    {(job.state === "review" || job.state === "failed") && (
-                      <Button disabled={busy} onClick={() => pick(job)}>
-                        Знайти запис і прикріпити фото
-                      </Button>
+                    {job.result?.pages && (
+                      <Typography variant="body2">
+                        Фото {job.result.pages.join(", ")}
+                      </Typography>
                     )}
-                    {!job.attach && job.result && job.state === "review" && (
+                    {(job.state === "review" || job.state === "failed") && (
                       <>
-                        <Alert severity="info">
-                          {job.result.note ||
-                            "Звірте з оригіналом дату, суми та назви. Перевірте, чи подія вже є в журналі."}
-                        </Alert>
                         <Button
+                          variant="contained"
                           disabled={busy}
-                          onClick={() => edit({ ...job.result!, id: job.id })}
+                          onClick={() => review(job)}
                         >
-                          Переглянути й виправити
+                          {suggestAttach(job)
+                            ? "Звірити наявний запис"
+                            : "Переглянути чернетку"}
                         </Button>
+                        {!job.attach &&
+                          job.result &&
+                          job.state === "review" &&
+                          (suggestAttach(job) ? (
+                            <Button
+                              disabled={busy}
+                              onClick={() =>
+                                edit({ ...job.result!, id: job.id })
+                              }
+                            >
+                              Створити окремий запис
+                            </Button>
+                          ) : (
+                            <Button disabled={busy} onClick={() => pick(job)}>
+                              Знайти наявний запис
+                            </Button>
+                          ))}
                       </>
                     )}
                     <Button
@@ -428,12 +437,7 @@ export default function AIInbox({
                 }}
               />
               {(() => {
-                const rows = rank(
-                  car.ledger.items,
-                  matching.result ?? ({} as Expense),
-                  matching.explanation || "",
-                  matching.mode === "visit",
-                );
+                const rows = candidates(matching);
                 return (
                   <>
                     {!rows.length ? (
@@ -449,7 +453,10 @@ export default function AIInbox({
                     )}
                     {rows.map(({ row, reasons }) => {
                       const title = [
-                        row.visit?.service || row.station,
+                        row.visit?.service ||
+                          row.station ||
+                          row.title ||
+                          row.category,
                         row.date,
                         (row.paid ?? "?") + " ₴",
                         row.odometer_km != null ? row.odometer_km + " км" : "",

@@ -169,7 +169,15 @@ export class Journal {
           if (batch.length < PAGE) break;
           cursor = batch[batch.length - 1].position;
         }
-        const list = items;
+        const counts = await this.client.rpc("photo_counts", {
+          car: current.vehicle_id,
+        });
+        const list = items.map((item) => ({
+          ...item,
+          photoCount: counts.error
+            ? undefined
+            : Number(counts.data?.[item.id]) || 0,
+        }));
         return {
           ...current,
           ledger: {
@@ -200,7 +208,8 @@ export class Journal {
   }
   page(vehicle: string, rows: Expense[]) {
     if (rows.length > PAGE) throw new Error("Page too large");
-    const key = (r: Expense) => JSON.stringify([vehicle, r.id, r.version]);
+    const key = (r: Expense) =>
+      JSON.stringify([vehicle, r.id, r.version, r.photoCount]);
     const token = JSON.stringify(rows.map(key));
     const request = this.pending.get(token);
     if (request) return request;

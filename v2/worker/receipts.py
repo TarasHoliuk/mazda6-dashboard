@@ -48,7 +48,7 @@ def fuel_parse(lines,source):
    if gross-discount!=paid or gross!=value('Загалом'):flags.append('arithmetic')
  if gross is None:flags.append('gross_unknown')
  return dict(source_hint=source,brand=brand,date=iso,fuel_ocr=f,ml=ml,transaction_kop=transaction,nonfuel_kop=other,fuel_value_kop=amount if gross is None else paid,paid_fuel_kop=paid,discount_kop=discount,before_kop=gross,before_uah_l=price(gross),after_uah_l=price(paid),document_uah_l=price(amount) if source=='paper' else None,flags=flags)
-def extract(raw,source):
+def lines(raw):
  ratio=min(1,1536/max(raw.size))
  raw=raw.resize(tuple(round(x*ratio/32)*32 for x in raw.size))
  bb=boxes(raw)
@@ -61,4 +61,7 @@ def extract(raw,source):
   v,conf=rec(ImageOps.autocontrast(q))
   if not v or re.search(r'(?:\d[\s-]?){8,}|картк|оператор|касир|фіскал|адрес|област|вул\.|район|м\. |чек №',v,re.I):continue
   results.append([l,round(y),v,conf])
- return fuel_parse(results,source)
+ return results
+
+def extract(raw,source):
+ return fuel_parse(lines(raw),source)

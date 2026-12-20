@@ -270,6 +270,7 @@ try {
   assert.equal(exported.length,3);
   assert.equal(exported[0].title,sample.title);
   await db.exec(await file("v12"));
+  await db.exec(await file("v13"));
   await db.exec("insert into autostat_private.ai_device(secret_hash,pair_hash) values(encode(sha256('worker'),'hex'),encode(sha256('example'),'hex'))");
   await login(alice);
   const job=randomUUID();
@@ -317,6 +318,26 @@ try {
   await login(bob);
   assert.deepEqual(await photos(),[]);
   await login(alice);
+  const counts=async()=> (await run("select public.photo_counts($1) r",replacement))[0].r;
+  assert.equal((await counts())[job],2);
+  const auto=randomUUID();
+  const pics=['a','b','c'].map(x=>x.repeat(45));
+  await run("select public.ai_tasks('submit',$1,$2,'auto',$3)",auto,replacement,JSON.stringify(pics));
+  await db.exec("reset role;set role anon");
+  const autoLease=await claim();
+  const complete=pages=>run("select public.ai_work('worker',$1,$2,$3)",auto,autoLease.ticket,{groups:[{mode:'visit',pages,doc:{kind:'visit'}},{mode:'ukrnafta',pages:[2],doc:{kind:'fuel'}}]});
+  await fail(complete([0,0]),'22023');
+  await fail(complete([1]),'22023');
+  await complete([0,1]);
+  await fail(complete([0,1]),'PT409');
+  await login(alice);
+  const jobs=(await task("list")).jobs;
+  assert.deepEqual(jobs.map(x=>x.mode),['visit','ukrnafta']);
+  for(const [i,x] of jobs.entries()){
+    const images=(await run('select public.event_photos($1,$2) p',replacement,x.id))[0].p;
+    assert.deepEqual(images,i?pics.slice(2):pics.slice(0,2));
+  }
+  await login(bob);assert.deepEqual(await counts(),{});await login(alice);
   await remove(replacement,job,1);
   assert.deepEqual(await photos(),[]);
   console.log("PASS AI owner, leases, replay, atomic review and fuel");

@@ -81,9 +81,14 @@ def run():
             if not job:
                 time.sleep(25)
                 continue
-            try:answer=process(job['mode'],job['photos'])
+            try:
+                if job['mode']=='auto':
+                    from documents import analyze
+                    answer=analyze(job['photos'],job.get('explanation') or '',read,process)
+                else:
+                    answer=process(job['mode'],job['photos'])
             except Exception:answer={'error':'unreadable'}
-            if job.get('explanation'):
+            if job['mode']!='auto' and job.get('explanation'):
                 from intent import hints
                 answer['hint']=hints(job['explanation'])
             rpc(j=job['id'],ticket=job['ticket'],answer=answer)

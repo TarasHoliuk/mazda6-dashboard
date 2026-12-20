@@ -1,5 +1,6 @@
 export interface Expense {
   vehicleId?: string;
+  photoCount?: number;
   id: string;
   kind: "expense" | "fuel" | "parts" | "visit" | "mileage";
   version: number;

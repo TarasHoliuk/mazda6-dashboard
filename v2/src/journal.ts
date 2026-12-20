@@ -18,7 +18,10 @@ type Indexed = Pick<
   occurred_on: string | null;
   partial_date: string | null;
   expense_tags: Tagged[];
-  fuel_entries: Pick<Expense, "station" | "liters"> | null;
+  fuel_entries: Pick<
+    Expense,
+    "station" | "liters" | "fuel_type" | "gross_uah"
+  > | null;
   service_visits: Pick<
     Visit,
     "service" | "parts_total_uah" | "labor_total_uah"
@@ -37,7 +40,7 @@ const one = <T>(value: T | T[] | null): T | null =>
 const ordered = <T extends { ord: number }>(a: T[]) =>
   a.slice().sort((x, y) => x.ord - y.ord);
 const projection =
-  "id,version,position,kind,occurred_on,partial_date,paid,category,source,status,odometer_km,expense_tags(ord,tag),fuel_entries(station,liters),service_visits(service,labor_total_uah,parts_total_uah)";
+  "id,version,position,kind,occurred_on,partial_date,paid,category,source,status,odometer_km,expense_tags(ord,tag),fuel_entries(*),service_visits(service,labor_total_uah,parts_total_uah)";
 const details =
   "id,version,title,note,expense_comments(ord,body),expense_parts(ord,name,quantity,unit,unit_price_uah,amount_uah),service_visits(description,service_labor(ord,name,amount_uah))";
 
@@ -60,6 +63,12 @@ export function indexRow(row: Indexed): Expense {
     tags: ordered(row.expense_tags).map((t) => t.tag),
     comments: [],
     station: one(row.fuel_entries)?.station ?? "",
+    ...(row.kind === "fuel"
+      ? {
+          fuel_type: one(row.fuel_entries)?.fuel_type,
+          gross_uah: one(row.fuel_entries)?.gross_uah,
+        }
+      : {}),
     liters: one(row.fuel_entries)?.liters ?? null,
     odometer_km: row.odometer_km,
     parts: [],
@@ -114,6 +123,14 @@ export class Journal {
   private names = new Map<string, Map<string, string>>();
   private pending = new Map<string, Promise<Expense[]>>();
   private epoch = 0;
+  async photos(car: string, item: string): Promise<string[]> {
+    const { data, error } = await this.client.rpc("event_photos", {
+      car,
+      item,
+    });
+    if (error) throw error;
+    return data ?? [];
+  }
   private client: SupabaseClient;
   constructor(client: SupabaseClient) {
     this.client = client;

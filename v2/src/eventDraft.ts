@@ -33,6 +33,8 @@ export function startDraft(initial?: Expense) {
     tags: initial?.tags ?? [],
     comment: (initial?.comments ?? visit?.comments ?? []).join("\n"),
     station: initial?.station ?? "",
+    fuel_type: initial?.fuel_type ?? "",
+    gross_uah: asText(initial?.gross_uah),
     liters: asText(initial?.liters),
     odometer: asText(initial?.odometer_km ?? visit?.odometer_km),
     service: visit?.service ?? "",
@@ -166,6 +168,12 @@ export function parseDraft(d: Draft, initial?: Expense) {
     service;
   const paid = numberField("paid", d.paid, 2, true);
   const source = stringField("source", d.source);
+  const fuel_type = fuel
+    ? stringField("fuel_type", d.fuel_type, 100, true)
+    : "";
+  const gross_uah = fuel ? numberField("gross_uah", d.gross_uah) : null;
+  if (gross_uah != null && paid != null && gross_uah < paid)
+    errors.gross_uah = "Сума до знижки менша за сплачену";
   const liters = fuel ? numberField("liters", d.liters, 3, true) : null;
   const odometer = numberField("odometer", d.odometer, 0);
   const comments = d.comment
@@ -264,6 +272,13 @@ export function parseDraft(d: Draft, initial?: Expense) {
     tags,
     source,
     comments,
+    ...(fuel &&
+    (fuel_type ||
+      gross_uah != null ||
+      initial?.fuel_type ||
+      initial?.gross_uah != null)
+      ? { fuel_type: fuel_type || null, gross_uah }
+      : {}),
     station,
     liters,
     odometer_km: odometer,

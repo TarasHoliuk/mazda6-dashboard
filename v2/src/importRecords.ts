@@ -83,6 +83,8 @@ const columns = [
     "Необов’язково. У CSV кожний коментар з нового рядка в одній клітинці, у JSON масив рядків.",
   ],
   ["Примітка", "note", "Необов’язковий текст до 10000 символів."],
+  ["Тип пального", "fuel_type", "Назва з чека до 100 символів."],
+  ["До знижки, ₴", "gross_uah", "Сума за пальне без знижки, якщо відома."],
 ] as const;
 
 export function template(format: Format): string {
@@ -167,6 +169,8 @@ function csvObject(values: string[]): Row {
     parts,
     comments,
     note,
+    fuel_type,
+    gross_uah,
   ] = values;
   const isVisit = kind === "visit" || kind === eventKinds.visit;
   return {
@@ -184,6 +188,8 @@ function csvObject(values: string[]): Row {
     parts: isVisit ? [] : jsonArray(parts),
     comments: comments ? comments.split(/\r?\n/) : [],
     note,
+    fuel_type,
+    gross_uah,
     visit:
       isVisit ||
       service ||
@@ -277,6 +283,8 @@ function record(r: Row): Expense {
   d.title = text(r.title);
   d.category = text(r.category);
   d.source = text(r.source);
+  d.fuel_type = text(r.fuel_type);
+  d.gross_uah = num(r.gross_uah);
   d.station = text(r.station);
   d.liters = num(r.liters);
   d.odometer = num(r.odometer_km ?? v.odometer_km);
@@ -287,7 +295,7 @@ function record(r: Row): Expense {
   d.description = text(v.description);
   const note = text(r.note);
   if (note.length > 10000) fail("Примітка завелика");
-  if (kind !== "fuel" && (d.station || d.liters))
+  if (kind !== "fuel" && (d.station || d.liters || d.fuel_type || d.gross_uah))
     fail("АЗС і літри доступні лише для заправки");
   if (kind !== "parts" && list(r.parts).length)
     fail("Перевірте розташування запчастин");
@@ -425,14 +433,18 @@ export function parseRecords(
     try {
       readCsv(input, (line, fields) => {
         if (!order.length) {
-          order = columns.map(([name]) => fields.indexOf(name));
-          if (order.includes(-1) || fields.length !== columns.length)
+          order = (
+            fields.length === columns.length - 2
+              ? columns.slice(0, -2)
+              : columns
+          ).map(([name]) => fields.indexOf(name));
+          if (order.includes(-1) || fields.length !== order.length)
             fail(
               "Рядок " + line + " — заголовки мають відповідати шаблону CSV",
             );
         } else
           add(line, () => {
-            if (fields.length !== columns.length)
+            if (fields.length !== order.length)
               fail("Неправильна кількість колонок");
             return csvObject(
               order.map((i) =>
@@ -469,6 +481,8 @@ export function fingerprint(r: Expense): string {
       r.odometer_km ?? v?.odometer_km ?? null,
       r.station,
       r.liters,
+      r.fuel_type || null,
+      r.gross_uah ?? null,
       r.tags.map(norm).sort(),
       r.comments.length ? r.comments : (v?.comments ?? []),
       r.note,

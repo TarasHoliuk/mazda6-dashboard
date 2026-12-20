@@ -1,3 +1,4 @@
+import Assistant from "./Assistant";
 import AIInbox from "./AIInbox";
 import Integrations, { finishIntegration } from "./Integrations";
 import { Journal } from "./journal";
@@ -624,6 +625,20 @@ function Garage({
           </Tabs>
         </nav>
         <div className="actions">
+          {client &&
+            journal &&
+            !demo &&
+            !profile &&
+            !error &&
+            fleet.length === 1 && (
+              <Assistant
+                key={"chat-" + car.vehicle_id}
+                client={client}
+                journal={journal}
+                car={car}
+                save={(e) => mutate(e)}
+              />
+            )}
           {client && !demo && !profile && !error && fleet.length === 1 && (
             <AIInbox
               key={fleet[0].vehicle_id}

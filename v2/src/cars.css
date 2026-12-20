@@ -142,3 +142,8 @@
     border-radius: 11px;
   }
 }
+@media (max-width: 403px) {
+  .garage header:has(.actions > [aria-label="Чат із журналом"]) .brand h1 {
+    display: none;
+  }
+}

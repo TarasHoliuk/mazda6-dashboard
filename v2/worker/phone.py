@@ -83,6 +83,9 @@ def run():
                 continue
             try:answer=process(job['mode'],job['photos'])
             except Exception:answer={'error':'unreadable'}
+            if job.get('explanation'):
+                from intent import hints
+                answer['hint']=hints(job['explanation'])
             rpc(j=job['id'],ticket=job['ticket'],answer=answer)
             del job,answer
         except Exception:

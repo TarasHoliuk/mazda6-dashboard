@@ -302,6 +302,18 @@ try {
   assert.deepEqual(await run("select fuel_type,gross_uah::text from public.fuel_entries where expense_id=$1",job),[{fuel_type:"Test",gross_uah:"13"}]);
   const photos=async()=> (await run("select public.event_photos($1,$2) p",replacement,job))[0].p;
   assert.equal((await photos()).length,1);
+  const more=randomUUID();
+  const attach=async(op,version=1)=>run("select public.ai_tasks($1,$2,$3,'paper',$4,$5)",op,more,replacement,JSON.stringify(["y".repeat(45)]),{attach:true,id:job,version});
+  await attach("submit");
+  await db.exec("reset role;set role anon");
+  const extra=await claim();
+  await run("select public.ai_work('worker',$1,$2,'{}')",more,extra.ticket);
+  await login(alice);
+  await fail(attach("attach",9),"PT409");
+  await fail(attach("apply"),"PT409");
+  await attach("attach");await attach("attach");
+  assert.deepEqual(await photos(),["x".repeat(45),"y".repeat(45)]);
+  assert.equal((await run("select version from public.expenses where id=$1",job))[0].version,1);
   await login(bob);
   assert.deepEqual(await photos(),[]);
   await login(alice);

@@ -45,7 +45,7 @@ create table autostat_private.ai_device(
 create table autostat_private.ai_queue(
  owner_id uuid not null references autostat_private.ai_device(owner_id) on delete cascade,
  vehicle uuid not null, id uuid primary key, kind text not null check(kind in ('fishka','ukrnafta','paper','visit')),
- draft jsonb, explanation text, created timestamptz not null default now(), images jsonb, result jsonb,
+ attach_only boolean not null default false, attached_to text, draft jsonb, explanation text, created timestamptz not null default now(), images jsonb, result jsonb,
  lease uuid, until_at timestamptz, tries int not null default 0,
  state text not null default 'queued',
  foreign key(owner_id,vehicle) references public.vehicles(owner_id,vehicle_id) on delete cascade
@@ -95,17 +95,32 @@ begin
      or (select count(*) from autostat_private.ai_queue where owner_id=a and state not in ('applied','cancelled'))>=8
      or not exists(select from public.vehicles where owner_id=a and vehicle_id=car and active)
      then raise exception 'Invalid upload' using errcode='22023'; end if;
-   insert into autostat_private.ai_queue(owner_id,id,vehicle,kind,images,explanation) values(a,j,car,mode,photos,entry->>'explanation') on conflict do nothing;
+   insert into autostat_private.ai_queue(owner_id,id,vehicle,kind,images,attach_only,explanation) values(a,j,car,mode,photos,coalesce((entry->>'attach')::boolean,false),entry->>'explanation') on conflict do nothing;
  elsif op='draft' then
    update autostat_private.ai_queue set draft=entry where owner_id=a and vehicle=car and id=j and state='review'
     and jsonb_typeof(entry)='object' and octet_length(entry::text)<=128000 and entry->>'id'=j::text
     and entry->>'kind'=(case when kind='visit' then 'visit' else 'fuel' end);
    if not found then raise exception 'Conflict' using errcode='PT409'; end if;
+ elsif op='attach' then
+   select * into strict q from autostat_private.ai_queue where owner_id=a and id=j and vehicle=car for update;
+   if q.state='applied' and q.attached_to=entry->>'id' then return '{"paired":true,"attached":true}'; end if;
+   if q.state not in ('review','failed') or q.images is null then raise exception 'Conflict' using errcode='PT409'; end if;
+   perform 1 from public.expenses e where e.owner_id=a and e.vehicle_id=car and e.id=entry->>'id'
+     and e.version=(entry->>'version')::int and
+     ((q.kind='visit' and e.kind in ('visit','service')) or (q.kind<>'visit' and e.kind='fuel'))
+     and exists(select from public.vehicles where owner_id=a and vehicle_id=car and active) for update;
+   if not found then raise exception 'Conflict' using errcode='PT409'; end if;
+   insert into autostat_private.event_files as f(owner_id,vehicle,expense_id,images)
+     values(a,car,entry->>'id',q.images)
+     on conflict(owner_id,vehicle,expense_id) do update set images=f.images||
+       coalesce((select jsonb_agg(img order by ord) from jsonb_array_elements(excluded.images) with ordinality t(img,ord)
+       where not f.images @> jsonb_build_array(img)),'[]'::jsonb);
+   update autostat_private.ai_queue set state='applied',attached_to=entry->>'id',draft=null,images=null,explanation=null,result=null where id=j;
  elsif op in ('apply','cancel') then
    select * into strict q from autostat_private.ai_queue where owner_id=a and id=j and vehicle=car for update;
    if op='cancel' then
      update autostat_private.ai_queue set draft=null,images=null,explanation=null,result=null,state='cancelled' where id=j and state<>'applied';
-   elsif q.state='review' and entry->>'id'=j::text and entry->>'kind'=(case when q.kind='visit' then 'visit' else 'fuel' end)
+   elsif not q.attach_only and q.state='review' and entry->>'id'=j::text and entry->>'kind'=(case when q.kind='visit' then 'visit' else 'fuel' end)
      and exists(select from public.vehicles where owner_id=a and vehicle_id=car and active) then
      perform public.write_event(car,entry,0);
      insert into autostat_private.event_files(owner_id,vehicle,expense_id,images)
@@ -114,7 +129,7 @@ begin
    elsif q.state<>'applied' then raise exception 'Conflict' using errcode='PT409'; end if;
  end if;
  return jsonb_build_object('paired',true,'online',coalesce(last_seen>now()-interval '3 minutes',false),
- 'jobs',coalesce((select jsonb_agg(jsonb_build_object('id',id,'mode',kind,'state',state,'result',result,'draft',draft,'explanation',explanation) order by created)
+ 'jobs',coalesce((select jsonb_agg(jsonb_build_object('id',id,'mode',kind,'attach',attach_only,'state',state,'result',result,'draft',draft,'explanation',explanation) order by created)
  from autostat_private.ai_queue where owner_id=a and vehicle=car and state not in ('applied','cancelled')),'[]'));
 end $$;
 
@@ -139,7 +154,7 @@ begin
  if not found then return '{}'; end if;
  update autostat_private.ai_queue set lease=gen_random_uuid(),until_at=now()+interval '5 minutes',state='running',tries=tries+1
  where id=q.id returning * into q;
- return jsonb_build_object('id',q.id,'ticket',q.lease,'mode',q.kind,'photos',q.images);
+ return jsonb_build_object('id',q.id,'ticket',q.lease,'mode',q.kind,'photos',q.images,'explanation',q.explanation);
 end $$;
 revoke all on function public.ai_tasks(text,uuid,uuid,text,jsonb,jsonb,text),public.ai_work(text,uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.ai_tasks(text,uuid,uuid,text,jsonb,jsonb,text) to authenticated;

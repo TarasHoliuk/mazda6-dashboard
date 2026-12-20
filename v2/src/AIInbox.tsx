@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Expense, Vehicle } from "./types";
+import { rank, type Hint } from "./match";
 import EventEditor from "./EventEditor";
 
 const sources = {
@@ -28,7 +29,8 @@ type Job = {
   state: "queued" | "running" | "review" | "failed";
   draft?: import("./eventDraft").Draft;
   explanation?: string;
-  result?: Expense;
+  attach?: boolean;
+  result?: Expense & { hint?: Hint };
 };
 type Status = { paired: boolean; online: boolean; jobs?: Job[] };
 const labels = {
@@ -120,17 +122,20 @@ export default function AIInbox({
     [busy, lock] = useState(false),
     [seed, edit] = useState<Expense>();
   const [explanation, describe] = useState("");
+  const [attach, only] = useState(false);
+  const [matching, pick] = useState<Job>();
   const pending = useRef(new Set<string>());
   useEffect(() => {
-    if (!open || busy || seed) return;
+    if (!open || busy || seed || matching) return;
     const job = state?.jobs?.find(
       (x) => x.state === "review" && x.result && pending.current.has(x.id),
     );
     if (job) {
       pending.current.delete(job.id);
-      edit({ ...job.result!, id: job.id });
+      if (job.attach) pick(job);
+      else edit({ ...job.result!, id: job.id });
     }
-  }, [state, open, busy, seed]);
+  }, [state, open, busy, seed, matching]);
   const seq = useRef(0);
   async function rpc(op: string, args: Record<string, unknown> = {}) {
     const n = ++seq.current;
@@ -200,7 +205,13 @@ export default function AIInbox({
     group("");
     for (const b of batches) {
       try {
-        const data = await rpc("submit", { ...b, entry: { explanation } });
+        const data = await rpc("submit", {
+          ...b,
+          entry: {
+            explanation,
+            attach: attach || /прикріп|долучи|прив.яж/i.test(explanation),
+          },
+        });
         pending.current.add(b.j);
         if (!data.jobs?.some((job) => job.id === b.j)) throw Error();
       } catch {
@@ -214,7 +225,7 @@ export default function AIInbox({
     <>
       <Button onClick={() => show(true)}>Розпізнати документ · β</Button>
       <Dialog
-        open={open && !seed}
+        open={open && !seed && !matching}
         onClose={() => !busy && show(false)}
         fullWidth
         maxWidth="sm"
@@ -257,6 +268,18 @@ export default function AIInbox({
                   Фото зберігаються з чернеткою, після підтвердження залишаються
                   в записі. До цього витрата не впливає на статистику.
                 </Typography>
+                <TextField
+                  select
+                  disabled={busy}
+                  label="Дія"
+                  value={attach ? "attach" : "create"}
+                  onChange={(e) => only(e.target.value === "attach")}
+                >
+                  <MenuItem value="create">Новий запис</MenuItem>
+                  <MenuItem value="attach">
+                    Прикріпити до наявного запису
+                  </MenuItem>
+                </TextField>
                 <TextField
                   select
                   disabled={busy}
@@ -334,7 +357,12 @@ export default function AIInbox({
                     <Typography>
                       {i + 1}. {sources[job.mode]} · {labels[job.state]}
                     </Typography>
-                    {job.result && job.state === "review" && (
+                    {(job.state === "review" || job.state === "failed") && (
+                      <Button disabled={busy} onClick={() => pick(job)}>
+                        Знайти запис і прикріпити фото
+                      </Button>
+                    )}
+                    {!job.attach && job.result && job.state === "review" && (
                       <>
                         <Alert severity="info">
                           {job.result.note ||
@@ -373,6 +401,100 @@ export default function AIInbox({
           </Stack>
         </DialogContent>
       </Dialog>
+      {matching && (
+        <Dialog open fullWidth onClose={() => !busy && pick(undefined)}>
+          <DialogTitle>Прикріпити фото · {car.vehicle_name}</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2}>
+              <Alert severity="info">
+                Зміняться лише вкладення. Виберіть запис і перевірте його перед
+                підтвердженням.
+              </Alert>
+              {error && <Alert severity="warning">{error}</Alert>}
+              <Typography>{matching.explanation}</Typography>
+              <Typography>
+                На документі · {matching.result?.date || "Дата невідома"} ·{" "}
+                {matching.result?.paid ?? "?"} ₴
+              </Typography>
+              <Photos
+                auto
+                load={async () => {
+                  const { data, error } = await client.rpc("event_photos", {
+                    car: car.vehicle_id,
+                    item: matching.id,
+                  });
+                  if (error) throw error;
+                  return data;
+                }}
+              />
+              {(() => {
+                const rows = rank(
+                  car.ledger.items,
+                  matching.result ?? ({} as Expense),
+                  matching.explanation || "",
+                  matching.mode === "visit",
+                );
+                return (
+                  <>
+                    {!rows.length ? (
+                      <Alert severity="warning">
+                        Немає записів відповідного типу.
+                      </Alert>
+                    ) : (
+                      (!rows[0].score || rows[0].score === rows[1]?.score) && (
+                        <Alert severity="warning">
+                          Однозначного збігу немає. Звірте вручну.
+                        </Alert>
+                      )
+                    )}
+                    {rows.map(({ row, reasons }) => {
+                      const title = [
+                        row.visit?.service || row.station,
+                        row.date,
+                        (row.paid ?? "?") + " ₴",
+                        row.odometer_km != null ? row.odometer_km + " км" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+                      return (
+                        <Button
+                          variant="outlined"
+                          disabled={busy}
+                          key={row.id}
+                          onClick={() =>
+                            act(async () => {
+                              if (
+                                !window.confirm(
+                                  "Прикріпити фото до запису " + title + "?",
+                                )
+                              )
+                                return;
+                              await rpc("attach", {
+                                j: matching.id,
+                                entry: { id: row.id, version: row.version },
+                              });
+                              pick(undefined);
+                              await reload();
+                            })
+                          }
+                        >
+                          {title}{" "}
+                          {reasons.length
+                            ? " · Збіг — " + reasons.join(", ")
+                            : ""}
+                        </Button>
+                      );
+                    })}
+                  </>
+                );
+              })()}
+              <Button disabled={busy} onClick={() => pick(undefined)}>
+                Назад
+              </Button>
+            </Stack>
+          </DialogContent>
+        </Dialog>
+      )}
       {seed && (
         <EventEditor
           car={car}

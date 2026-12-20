@@ -6,14 +6,14 @@ function normalize(s: string) {
     .replace(/[^a-zа-яіїєґ0-9]/gu, "")
     .replace(/brs/g, "брс")
     .replace(/niko|ніко/g, "ніко")
-    .replace(/захід/g, "")
+    .replace(/захід|service|station|сервіс/g, "")
     .replace(/^сто/, "");
 }
 export function rank(
   items: Expense[],
   doc: Expense & { hint?: Hint },
   message: string,
-  visit: boolean,
+  visit: boolean | null,
 ) {
   const text = normalize(message);
   const order = /перш|найраніш|first/u.test(text)
@@ -21,7 +21,13 @@ export function rank(
     : /останн|найпізніш|last/u.test(text)
       ? "last"
       : undefined;
-  const rows = items.filter((r) => (visit ? !!r.visit : r.kind === "fuel"));
+  const rows = items.filter((r) =>
+    visit === null
+      ? r.kind !== "mileage"
+      : visit
+        ? !!r.visit
+        : r.kind === "fuel",
+  );
   const name = (x: Expense) =>
     normalize(visit ? x.visit?.service || "" : x.station || "");
   const direct = rows

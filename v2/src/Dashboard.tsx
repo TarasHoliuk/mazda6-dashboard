@@ -875,6 +875,17 @@ export default function Dashboard({
           />
         ) : (
           <RecordDialog
+            photos={
+              journal &&
+              dialog.action === "comment" &&
+              dialog.item.photoCount !== 0 ? (
+                <Photos
+                  auto
+                  key={dialog.item.id}
+                  load={() => journal.photos(car.vehicle_id, dialog.item.id)}
+                />
+              ) : undefined
+            }
             item={dialog.item}
             remove={dialog.action === "delete"}
             close={close}

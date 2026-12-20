@@ -14,3 +14,4 @@ assert.equal(top("по сумі та даті", { paid: 101, date: items[1].date
 assert.equal(top("BRS", { hint: { order: "first" }, paid: 102 }), 2);
 assert.equal(rank(items, {}, "", true)[0].score, 0);
 console.log("PASS matching");
+assert.equal(rank([{visit:{service:"BRS Service"},date:"2026-01-01"}],{},"це до останнього БРС",true)[0].score,12);

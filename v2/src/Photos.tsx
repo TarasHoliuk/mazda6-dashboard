@@ -7,6 +7,7 @@ export default function Photos({
   load: () => Promise<string[]>;
   auto?: boolean;
 }) {
+  const [zoom, enlarge] = useState<number>();
   const [read] = useState(() => load);
   const [open, toggle] = useState(auto),
     [files, set] = useState<string[]>(),
@@ -40,17 +41,27 @@ export default function Photos({
           <Typography>Фото відсутні</Typography>
         ) : (
           files.map((photo, i) => (
-            <details key={i}>
-              <summary style={{ cursor: "pointer" }}>
-                Фото {i + 1} · розгорнути
-              </summary>
-              <div style={{ overflow: "auto", maxHeight: "50vh" }}>
+            <div key={i}>
+              <Button
+                type="button"
+                onClick={() => enlarge(zoom === i ? undefined : i)}
+              >
+                Фото {i + 1} · {zoom === i ? "Вмістити" : "Збільшити"}
+              </Button>
+              <div style={{ overflow: "auto", maxHeight: "65vh" }}>
                 <img
+                  style={{
+                    display: "block",
+                    width: zoom === i ? "auto" : "100%",
+                    maxWidth: "none",
+                    cursor: zoom === i ? "zoom-out" : "zoom-in",
+                  }}
+                  onClick={() => enlarge(zoom === i ? undefined : i)}
                   src={"data:image/jpeg;base64," + photo}
                   alt={"Документ " + (i + 1)}
                 />
               </div>
-            </details>
+            </div>
           ))
         ))}
     </Stack>

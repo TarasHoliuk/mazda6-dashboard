@@ -1,0 +1,37 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -eu
+umask 077
+export PREFIX=/data/data/com.termux/files/usr
+export HOME=/data/data/com.termux/files/home
+export PATH="$PREFIX/bin:/system/bin"
+export TMPDIR="$PREFIX/tmp"
+cd "$HOME/a52-lab"
+mkdir -p results
+if [ "${1:-}" != supervise ]; then
+  tmux has-session -t =vidmitka-watch 2>/dev/null && exit 0
+  tmux new-session -d -s vidmitka-watch -c "$PWD" 'exec bash "$HOME/.termux/boot/20-vidmitka" supervise'
+  # Keep the Termux background task associated with the supervisor, without a CPU lock.
+  if [ -z "${SSH_CONNECTION:-}" ]; then
+    exec tmux wait-for vidmitka-stopped
+  fi
+  exit 0
+fi
+record() {
+  printf '%s %s\n' "$(date -Iseconds)" "$1" >> results/boot.log
+  if [ "$(wc -l <results/boot.log)" -gt 150 ]; then
+    tail -80 results/boot.log >results/boot.tmp && mv results/boot.tmp results/boot.log
+  fi
+}
+trap 'tmux wait-for -S vidmitka-stopped || :' EXIT
+record "supervisor started"
+delay=15
+while :; do
+  if ! tmux has-session -t =vidmitka-worker 2>/dev/null; then
+    tmux new-session -d -s vidmitka-worker -c "$HOME/a52-lab/full" 'exec python -B phone.py' && record "worker started" || record "worker launch failed"
+  fi
+  if [ ! -f "$HOME/.vidmitka-codex/on-demand" ] && ! tmux has-session -t =vidmitka-ai 2>/dev/null; then
+    if bash server.sh start qwen 2 >/dev/null 2>&1; then record "model started"; else record "model launch failed"; fi
+  fi
+  sleep "$delay"
+  delay=120
+done

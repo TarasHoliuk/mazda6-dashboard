@@ -1,0 +1,20 @@
+forced_login_method = "chatgpt"
+cli_auth_credentials_store = "file"
+approval_policy = "never"
+sandbox_mode = "read-only"
+web_search = "disabled"
+project_doc_max_bytes = 0
+[history]
+persistence = "none"
+[shell_environment_policy]
+inherit = "none"
+[features]
+shell_tool = false
+unified_exec = false
+apps = false
+plugins = false
+shell_snapshot = false
+memories = false
+code_mode_host = false
+[agents]
+enabled = false

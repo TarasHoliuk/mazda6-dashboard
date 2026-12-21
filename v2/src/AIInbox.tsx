@@ -36,6 +36,7 @@ type Job = {
   explanation?: string;
   attach?: boolean;
   result?: Expense & {
+    provider?: "codex" | "local";
     hint?: Hint;
     action?: string;
     scope?: string;
@@ -155,10 +156,12 @@ export default function AIInbox({
       seq.current++;
     };
   }, [open, busy, seed, matching]);
+  // Reuse the job id when delivery succeeded but the network dropped the response.
+  const submission = useRef<string | null>(null);
   async function send() {
     const photos = [];
     for (const f of files) photos.push(await encode(f));
-    const j = crypto.randomUUID();
+    const j = (submission.current ??= crypto.randomUUID());
     const data = await rpc("submit", {
       j,
       mode: "auto",
@@ -167,6 +170,7 @@ export default function AIInbox({
     });
     if (!data.jobs?.some((job) => job.id === j))
       throw Error("Перевірте чергу.");
+    submission.current = null;
     pending.current.add(j);
     choose([]);
     describe("");
@@ -248,13 +252,14 @@ export default function AIInbox({
             {state?.paired && (
               <>
                 <Typography variant="body2" color="text.secondary">
-                  Додайте чек, акт СТО або скриншот. AI згрупує фото й
-                  запропонує новий запис або знайде наявний. Ви перевірите
-                  результат перед збереженням.
+                  Додайте чек, акт СТО або скриншот. Codex через OpenAI отримає
+                  фото й пояснення, згрупує сторінки та запропонує новий запис
+                  або знайде наявний. Ви перевірите результат перед збереженням.
                 </Typography>
                 <PhotoPicker
                   files={files}
                   change={(next) => {
+                    submission.current = null;
                     choose(next);
                     fail("");
                   }}
@@ -266,7 +271,10 @@ export default function AIInbox({
                   label="Пояснення для звірки"
                   value={explanation}
                   disabled={busy}
-                  onChange={(e) => describe(e.target.value.slice(0, 1500))}
+                  onChange={(e) => {
+                    submission.current = null;
+                    describe(e.target.value.slice(0, 1500));
+                  }}
                   minRows={2}
                   placeholder="Наприклад, перші два фото з останнього візиту BRS, решта — чеки заправок"
                 />
@@ -287,6 +295,11 @@ export default function AIInbox({
                           ? "Тип не визначено"
                           : sources[job.mode]}{" "}
                       · {labels[job.state]}
+                      {job.result?.provider === "codex"
+                        ? " · Codex"
+                        : job.result?.provider === "local"
+                          ? " · Локально"
+                          : ""}
                     </Typography>
                     {job.result?.pages && (
                       <Typography variant="body2">

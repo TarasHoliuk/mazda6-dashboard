@@ -63,7 +63,22 @@ def process(mode,photos):
         visit=dict(service=v['service'] or '',labor=[item(r) for r in v['works']],
         parts=[dict(**item(r),quantity=r.get('quantity'),unit='шт.',unit_price_uah=uah(r.get('unit_price_kop'))) for r in v['parts']]))
 
+def local_answer(job):
+    if job['mode']=='chat':
+        from chat import interpret
+        return interpret(job['text'])
+    if job['mode']=='auto':
+        from documents import analyze
+        return analyze(job['photos'],job.get('explanation') or '',read,process)
+    answer=process(job['mode'],job['photos'])
+    if job.get('explanation'):
+        from intent import hints
+        answer['hint']=hints(job['explanation'])
+    return answer
+
+
 def run():
+    from providers import process_job
     import fcntl
     lock=config.open()
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -77,30 +92,17 @@ def run():
     while True:
         try:
             job=rpc("assistant_work")
-            if job.get("mode")=="chat":
-                try:
-                    from chat import interpret
-                    result=interpret(job["text"])
-                except Exception:
-                    result={"error":"unavailable"}
-                rpc("assistant_work",j=job["id"],ticket=job["ticket"],answer=result)
-                del job,result
-                continue
             delay=5
             if not job:
                 time.sleep(25)
                 continue
             try:
-                if job['mode']=='auto':
-                    from documents import analyze
-                    answer=analyze(job['photos'],job.get('explanation') or '',read,process)
-                else:
-                    answer=process(job['mode'],job['photos'])
-            except Exception:answer={'error':'unreadable'}
-            if job['mode']!='auto' and job.get('explanation'):
-                from intent import hints
-                answer['hint']=hints(job['explanation'])
-            rpc(j=job['id'],ticket=job['ticket'],answer=answer)
+                answer=process_job(job)
+            except Exception:
+                answer={'error':'unavailable' if job['mode']=='chat' else 'unreadable'}
+            # Failure delivering a result must not invoke another provider.
+            endpoint='assistant_work' if job['mode']=='chat' else 'ai_work'
+            rpc(endpoint,j=job['id'],ticket=job['ticket'],answer=answer)
             del job,answer
         except Exception:
             time.sleep(delay)
@@ -108,4 +110,9 @@ def run():
 
 if __name__=='__main__':
     if len(sys.argv)==4 and sys.argv[1]=='setup':setup(*sys.argv[2:])
+    elif sys.argv[1:]==['local']:
+        import contextlib
+        with contextlib.redirect_stdout(sys.stderr):
+            answer=local_answer(json.load(sys.stdin))
+        print(json.dumps(answer,allow_nan=False))
     else:run()

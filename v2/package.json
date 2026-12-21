@@ -5,7 +5,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build --base ./",
     "dev": "vite",
-    "test": "node tests/rls.mjs && node tests/v3.mjs && node --experimental-strip-types tests/dashboard.mjs && node --experimental-strip-types tests/import.mjs && node --experimental-strip-types tests/drive.mjs && node --experimental-strip-types tests/match.mjs && node --experimental-strip-types tests/chat.mjs"
+    "test": "node tests/rls.mjs && node tests/v3.mjs && node --experimental-strip-types tests/dashboard.mjs && node --experimental-strip-types tests/import.mjs && node --experimental-strip-types tests/drive.mjs && node --experimental-strip-types tests/match.mjs && node --experimental-strip-types tests/chat.mjs && node --experimental-strip-types tests/bank.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
@@ -17,8 +17,10 @@
     "@mui/x-date-pickers": "8.27.0",
     "@supabase/supabase-js": "2.95.3",
     "dayjs": "1.11.19",
+    "pdfjs-dist": "5.6.205",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "read-excel-file": "6.0.3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",

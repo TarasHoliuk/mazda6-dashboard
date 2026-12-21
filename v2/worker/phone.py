@@ -88,22 +88,27 @@ def run():
             data=json.dumps(dict(token=c['token'],**params)).encode(),
             headers={'apikey':c['key'],'Content-Type':'application/json'})
         with urllib.request.urlopen(req,timeout=30) as res:return json.load(res)
+    import wakeup
+    wakeup.recover()
+    signal=wakeup.start(c)
     delay=5
     while True:
         try:
             job=rpc("assistant_work")
             delay=5
             if not job:
-                time.sleep(25)
+                signal.wait(25)
+                signal.clear()
                 continue
-            try:
-                answer=process_job(job)
-            except Exception:
-                answer={'error':'unavailable' if job['mode']=='chat' else 'unreadable'}
-            # Failure delivering a result must not invoke another provider.
-            endpoint='assistant_work' if job['mode']=='chat' else 'ai_work'
-            rpc(endpoint,j=job['id'],ticket=job['ticket'],answer=answer)
-            del job,answer
+            with wakeup.processing():
+                try:
+                    answer=process_job(job)
+                except Exception:
+                    answer={'error':'unavailable' if job['mode']=='chat' else 'unreadable'}
+                # Failure delivering a result must not invoke another provider.
+                endpoint='assistant_work' if job['mode']=='chat' else 'ai_work'
+                rpc(endpoint,j=job['id'],ticket=job['ticket'],answer=answer)
+                del job,answer
         except Exception:
             time.sleep(delay)
             delay=min(delay*2,120)

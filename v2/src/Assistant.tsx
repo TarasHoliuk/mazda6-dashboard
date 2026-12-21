@@ -1,3 +1,6 @@
+import AIInbox from "./AIInbox";
+import type { Debit } from "./bank";
+import { wake } from "./wake";
 import { useState, useEffect, useRef } from "react";
 import {
   Alert,
@@ -35,6 +38,7 @@ const date = (v: string) => v.split("-").reverse().join(".");
 const example = "Купував фарби приблизно за 1 200 грн. Зміни суму на 1 475.";
 type Props = {
   client: SupabaseClient;
+  reload: () => Promise<unknown>;
   journal: Journal;
   car: Vehicle;
   save: (e: Expense) => Promise<void>;
@@ -46,13 +50,21 @@ async function understand(
   signal: AbortSignal,
 ): Promise<Hint | undefined> {
   const j = crypto.randomUUID();
-  let read = false;
+  let read = false,
+    submitted = false;
   try {
     for (let n = 0; n < 62 && !signal.aborted; n++) {
       const { data, error } = await client
-        .rpc("assistant_request", n ? { j } : { j, message_text: text })
+        .rpc("assistant_request", submitted ? { j } : { j, message_text: text })
         .abortSignal(signal);
       if (error || !data) return;
+      if (!submitted && data.state === "offline" && n < 3) {
+        if (!n) void wake(client);
+        await new Promise((resolve) => setTimeout(resolve, 1800));
+        continue;
+      }
+      if (!submitted && data.state === "waiting") void wake(client);
+      submitted = true;
       if (data.state !== "waiting") {
         read = true;
         if (data.state === "done" && data.result && !data.result.error)
@@ -71,6 +83,8 @@ async function understand(
 
 export default function Assistant(props: Props) {
   const [open, show] = useState(false);
+  const bank = useState<Debit[]>([]);
+  const payments = useState<Record<string, string>>({});
   return (
     <>
       <Tooltip title="Чат із журналом">
@@ -94,18 +108,35 @@ export default function Assistant(props: Props) {
           </svg>
         </IconButton>
       </Tooltip>
-      {open && <Chat {...props} close={() => show(false)} />}
+      {open && (
+        <Chat
+          payments={payments}
+          bank={bank}
+          {...props}
+          close={() => show(false)}
+        />
+      )}
     </>
   );
 }
 
 function Chat({
+  bank,
+  payments,
+  reload,
   client,
   journal,
   car,
   save,
   close,
-}: Props & { close: () => void }) {
+}: Props & {
+  payments: [
+    Record<string, string>,
+    React.Dispatch<React.SetStateAction<Record<string, string>>>,
+  ];
+  bank: [Debit[], React.Dispatch<React.SetStateAction<Debit[]>>];
+  close: () => void;
+}) {
   const [text, type] = useState(""),
     [question, ask] = useState(""),
     [filter, setFilter] = useState<Plan>(),
@@ -323,7 +354,7 @@ function Chat({
   return (
     <Dialog
       fullWidth
-      maxWidth="sm"
+      maxWidth="md"
       open
       aria-label="Чат із журналом"
       onClose={(_, reason) => {
@@ -343,43 +374,34 @@ function Chat({
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2} aria-live="polite">
-          {!question && (
+          {!question && !bank[0].length && (
             <>
               <Typography>
-                Знайду витрати, підрахую суму за період або підготую зміну суми
-                чи новий коментар.
+                Запитайте про витрати або додайте фото чеків, акт СТО та виписку
+                разом. Перевірте кожну чернетку перед збереженням.
               </Typography>
-              <Box sx={{ p: 2, bgcolor: "var(--tint)", borderRadius: 2 }}>
-                <Typography variant="caption" color="text.secondary">
-                  Приклад запиту
-                </Typography>
-                <Typography>{example}</Typography>
-                <Button onClick={() => type(example)}>
-                  Використати приклад
-                </Button>
-                <Button
-                  onClick={() =>
-                    type(
-                      "Скільки я витратив на обслуговування автомобіля за останні три місяці?",
-                    )
-                  }
-                >
-                  Витрати за три місяці
-                </Button>
-                <Button
-                  onClick={() =>
-                    type(
-                      "Знайди останній візит на BRS і додай коментар про необхідність заміни амортизаторів.",
-                    )
-                  }
-                >
-                  Коментар до візиту
-                </Button>
-              </Box>
-              <Typography variant="body2" color="text.secondary">
-                Codex через OpenAI отримує текст запиту. Журнал аналізується у
-                браузері. Зміни зберігаються після підтвердження.
-              </Typography>
+              <Stack direction="row" flexWrap="wrap" gap={1}>
+                {[
+                  [example, "Змінити суму"],
+                  [
+                    "Скільки я витратив на обслуговування автомобіля за останні три місяці?",
+                    "Витрати за 3 місяці",
+                  ],
+                  [
+                    "Знайди останній візит на BRS і додай коментар про необхідність заміни амортизаторів.",
+                    "Коментар до візиту",
+                  ],
+                ].map(([q, title]) => (
+                  <Button
+                    key={title}
+                    size="small"
+                    variant="outlined"
+                    onClick={() => type(q)}
+                  >
+                    {title}
+                  </Button>
+                ))}
+              </Stack>
             </>
           )}
           {question && (
@@ -614,44 +636,29 @@ function Chat({
             </>
           )}
           {!item && !done && !busy && (
-            <Box
-              component="form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void search();
+            <AIInbox
+              bank={bank}
+              payments={payments}
+              reload={reload}
+              car={car}
+              client={client}
+              save={save}
+              search={search}
+              bankPlan={async (msg) => {
+                const control = new AbortController();
+                const timer = setTimeout(() => control.abort(), 18000);
+                try {
+                  return plan(
+                    msg,
+                    await understand(client, msg, control.signal),
+                  );
+                } finally {
+                  clearTimeout(timer);
+                }
               }}
-            >
-              <TextField
-                fullWidth
-                autoFocus
-                multiline
-                minRows={2}
-                maxRows={5}
-                label={results ? "Уточніть пошук" : "Що потрібно змінити?"}
-                inputProps={{ maxLength: 600 }}
-                value={text}
-                onChange={(e) => type(e.target.value)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    e.preventDefault();
-                    void search();
-                  }
-                }}
-              />
-              <Button
-                fullWidth
-                sx={{ mt: 1.5 }}
-                type="submit"
-                variant="contained"
-                disabled={!text.trim()}
-              >
-                Надіслати запит
-              </Button>
-            </Box>
+              text={text}
+              type={type}
+            />
           )}
         </Stack>
       </DialogContent>

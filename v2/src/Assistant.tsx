@@ -40,7 +40,7 @@ async function understand(
   const j = crypto.randomUUID();
   let read = false;
   try {
-    for (let n = 0; n < 35 && !signal.aborted; n++) {
+    for (let n = 0; n < 62 && !signal.aborted; n++) {
       const { data, error } = await client
         .rpc("assistant_request", n ? { j } : { j, message_text: text })
         .abortSignal(signal);
@@ -105,6 +105,7 @@ function Chat({
     [amount, setAmount] = useState(""),
     [error, fail] = useState(""),
     [busy, lock] = useState(false),
+    [waiting, wait] = useState(false),
     [local, fallback] = useState(false),
     [saving, writing] = useState(false),
     [editing, edit] = useState(false),
@@ -122,6 +123,8 @@ function Chat({
       item.parts.length > 0);
   function reset() {
     controller.current?.abort();
+    controller.current = null;
+    wait(false);
     type("");
     ask("");
     list(undefined);
@@ -143,31 +146,45 @@ function Chat({
     const control = (controller.current = new AbortController());
     try {
       const rows = car.ledger.items;
-      const [names, hint] = await Promise.all([
-        journal.titles(
-          vehicle,
-          rows.map((r) => r.id),
-        ),
-        understand(client, message, control.signal),
-      ]);
+      const names = await journal.titles(
+        vehicle,
+        rows.map((r) => r.id),
+      );
       if (controller.current !== control) return;
-      const request = intent(message, hint);
-      if (results) {
-        const follow = intent(reply, hint);
-        request.next = follow.next ?? intent(question).next;
-        request.old = follow.old ?? intent(question).old;
+      function suggest(hint?: Hint) {
+        const request = intent(message, hint);
+        if (results) {
+          const follow = intent(reply, hint);
+          request.next = follow.next ?? intent(question).next;
+          request.old = follow.old ?? intent(question).old;
+        }
+        list(rank(rows, names, request));
+        setAmount(request.next?.toString().replace(".", ",") ?? "");
       }
+      suggest();
+      lock(false);
+      wait(true);
+      const hint = await understand(client, message, control.signal);
+      if (controller.current !== control || control.signal.aborted) return;
       fallback(!hint);
-      list(rank(rows, names, request));
-      setAmount(request.next?.toString().replace(".", ",") ?? "");
+      if (hint) suggest(hint);
     } catch {
       if (controller.current === control)
         fail("Не вдалося завантажити журнал. Повторіть пошук.");
     } finally {
-      if (controller.current === control) lock(false);
+      if (controller.current === control) {
+        lock(false);
+        wait(false);
+      }
     }
   }
   async function select(row: Expense) {
+    if (waiting) {
+      controller.current?.abort();
+      controller.current = null;
+      wait(false);
+      fallback(true);
+    }
     lock(true);
     fail("");
     try {
@@ -284,28 +301,27 @@ function Chat({
             <>
               <LinearProgress />
               <Typography>
-                {results ? "Перевіряю запис…" : "Уточнюю запит на Samsung…"}
+                {results ? "Перевіряю запис…" : "Шукаю в журналі…"}
               </Typography>
-              {!results && (
-                <Button onClick={() => controller.current?.abort()}>
-                  Шукати без очікування AI
-                </Button>
-              )}
             </>
           )}
           {error && <Alert severity="error">{error}</Alert>}
           {done && <Alert severity="success">{done}</Alert>}
           {results && !item && (
             <>
-              {local && (
-                <Typography variant="caption" color="text.secondary">
-                  Пошук без AI за словами й сумою
-                </Typography>
-              )}
+              <Typography variant="caption" color="text.secondary">
+                {waiting
+                  ? "AI уточнює збіги. Запис можна обрати вже зараз."
+                  : local
+                    ? "Пошук за словами й сумою"
+                    : "AI уточнив результати пошуку"}
+              </Typography>
               <Typography>
                 {results.length
                   ? "Який запис ви мали на увазі?"
-                  : "Збігів немає. Спробуйте вказати інше слово з назви або приблизну суму."}
+                  : waiting
+                    ? "Перевіряю опис на Samsung…"
+                    : "Збігів немає. Спробуйте вказати інше слово з назви або приблизну суму."}
               </Typography>
               {results.slice(0, limit).map((row) => (
                 <Button

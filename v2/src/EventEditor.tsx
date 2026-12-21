@@ -52,6 +52,7 @@ type Props = {
   draft?: Draft;
   keep?: (draft: Draft) => Promise<void>;
   seed?: Expense;
+  flexible?: boolean;
   initial?: Expense;
   onClose: () => void;
   onSave: (event: Expense) => Promise<void>;
@@ -83,6 +84,7 @@ export default function EventEditor({
   vehiclePicker,
   initial,
   seed,
+  flexible,
   attachments,
   draft,
   keep,
@@ -288,7 +290,7 @@ export default function EventEditor({
                 select
                 label="Тип запису"
                 disabled={
-                  !!seed ||
+                  (!!seed && !flexible) ||
                   initial?.kind === "fuel" ||
                   initial?.kind === "mileage"
                 }

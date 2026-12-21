@@ -1,5 +1,5 @@
 import Assistant from "./Assistant";
-import AIInbox from "./AIInbox";
+
 import Integrations, { finishIntegration } from "./Integrations";
 import { Journal } from "./journal";
 import { persistEvent } from "./expenses";
@@ -633,20 +633,13 @@ function Garage({
             fleet.length === 1 && (
               <Assistant
                 key={"chat-" + car.vehicle_id}
+                reload={() => load(true)}
                 client={client}
                 journal={journal}
                 car={car}
                 save={(e) => mutate(e)}
               />
             )}
-          {client && !demo && !profile && !error && fleet.length === 1 && (
-            <AIInbox
-              key={fleet[0].vehicle_id}
-              car={fleet[0]}
-              client={client}
-              reload={() => load(true)}
-            />
-          )}
           {!!cars?.length && !error && (
             <ImportButton
               onClick={() =>

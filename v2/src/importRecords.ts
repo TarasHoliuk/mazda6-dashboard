@@ -210,9 +210,10 @@ function csvObject(values: string[]): Row {
 }
 
 // Physical start lines remain accurate for quoted multiline comments.
-function readCsv(
+export function readCsv(
   input: string,
   accept: (line: number, values: string[]) => void,
+  delimiter = ";",
 ) {
   let line = 1,
     start = 1,
@@ -242,11 +243,11 @@ function readCsv(
       }
       continue;
     }
-    if (c === ";" || c === "\n" || c === "\r") {
+    if (c === delimiter || c === "\n" || c === "\r") {
       fields.push(field);
       field = "";
       closed = false;
-      if (c === ";") continue;
+      if (c === delimiter) continue;
       if (fields.length > 1 || fields[0].trim()) accept(start, fields);
       if (c === "\r" && input[i + 1] === "\n") i++;
       fields = [];

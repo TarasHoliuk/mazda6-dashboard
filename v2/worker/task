@@ -1,0 +1,14 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -eu
+umask 077
+D="$HOME/.vidmitka-codex"
+job="$1"
+shift
+[[ "$job" == "$D"/run/tmp* && -d "$job" && ! -L "$job" ]] || exit 2
+cd "$D"
+mkdir -p "$job/.tmp" "$job/.home"
+export PROOT_TMP_DIR="$D/tmp"
+exec env -i PROOT_TMP_DIR="$D/tmp" PATH=/bin HOME=/home CODEX_HOME=/state TMPDIR=/tmp LANG=C.UTF-8 SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt "$PREFIX/bin/proot" -r "$D/root" -w /run \
+  -b "$D/bin/codex:/bin/codex" -b "$job/.home:/home" -b "$D/state:/state" \
+  -b "$job:/run" -b "$job/.tmp:/tmp" -b /dev/null -b /dev/urandom -b /dev/random \
+  -b "$PREFIX/etc/resolv.conf:/etc/resolv.conf" -b "$PREFIX/etc/tls/cert.pem:/etc/ssl/certs/ca-certificates.crt" /bin/codex "$@"

@@ -17,7 +17,15 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Expense, Vehicle } from "./types";
 import type { Journal } from "./journal";
-import { intent, money, rank, type Hint } from "./chatSearch";
+import {
+  intent,
+  money,
+  rank,
+  plan,
+  evaluate,
+  type Plan,
+  type Hint,
+} from "./chatSearch";
 import { startDraft } from "./eventDraft";
 import EventEditor from "./EventEditor";
 
@@ -100,6 +108,9 @@ function Chat({
 }: Props & { close: () => void }) {
   const [text, type] = useState(""),
     [question, ask] = useState(""),
+    [filter, setFilter] = useState<Plan>(),
+    [summary, summarize] = useState<ReturnType<typeof evaluate>>(),
+    [comment, annotate] = useState(""),
     [results, list] = useState<Expense[]>(),
     [item, pick] = useState<Expense>(),
     [amount, setAmount] = useState(""),
@@ -128,6 +139,9 @@ function Chat({
     type("");
     ask("");
     list(undefined);
+    summarize(undefined);
+    setFilter(undefined);
+    annotate("");
     pick(undefined);
     setAmount("");
     fail("");
@@ -150,24 +164,65 @@ function Chat({
         vehicle,
         rows.map((r) => r.id),
       );
-      if (controller.current !== control) return;
-      function suggest(hint?: Hint) {
+      if (controller.current !== control || control.signal.aborted) return;
+      let full: Expense[] | undefined;
+      async function suggest(hint?: Hint) {
         const request = intent(message, hint);
         if (results) {
           const follow = intent(reply, hint);
           request.next = follow.next ?? intent(question).next;
           request.old = follow.old ?? intent(question).old;
         }
-        list(rank(rows, names, request));
-        setAmount(request.next?.toString().replace(".", ",") ?? "");
+        const p = plan(message, hint);
+        if (results && request.next && p.action === "find") p.action = "amount";
+        const detailed =
+          !!p.query ||
+          !!p.start ||
+          !!p.end ||
+          p.category !== "all" ||
+          p.action === "total" ||
+          p.action === "comment";
+        if (detailed && !full) {
+          full = [];
+          for (let i = 0; i < rows.length; i += 50) {
+            const batch = rows.slice(i, i + 50);
+            const page = await journal.page(vehicle, batch);
+            if (control.signal.aborted) return;
+            full.push(...page);
+          }
+        }
+        if (controller.current !== control || control.signal.aborted) return;
+        const report = detailed ? evaluate(full!, p) : undefined;
+        const candidates = report?.rows ?? rows;
+        const ranked = rank(candidates, names, request);
+        const filtered = report && (p.action !== "amount" || !request.old);
+        list(
+          filtered
+            ? candidates
+            : ranked.length
+              ? ranked
+              : candidates === rows
+                ? []
+                : candidates,
+        );
+        setFilter(p);
+        summarize(p.action === "total" ? report : undefined);
+        annotate(p.comment);
+        setAmount(
+          p.action === "amount"
+            ? (request.next?.toString().replace(".", ",") ?? "")
+            : "",
+        );
       }
-      suggest();
+      const response = understand(client, message, control.signal);
+      await suggest();
+      if (control.signal.aborted) return;
       lock(false);
       wait(true);
-      const hint = await understand(client, message, control.signal);
+      const hint = await response;
       if (controller.current !== control || control.signal.aborted) return;
-      fallback(!hint);
-      if (hint) suggest(hint);
+      fallback(!hint || hint.provider === "local");
+      if (hint) await suggest(hint);
     } catch {
       if (controller.current === control)
         fail("Не вдалося завантажити журнал. Повторіть пошук.");
@@ -211,11 +266,31 @@ function Chat({
     fail("");
     try {
       await save({ ...event, vehicleId: vehicle });
-      finish("Збережено · " + event.title + " · " + price(event.paid));
+      finish(
+        (filter?.action === "comment" ? "Коментар додано · " : "Збережено · ") +
+          event.title +
+          " · " +
+          price(event.paid),
+      );
       pick(undefined);
       list(undefined);
     } finally {
       writing(false);
+    }
+  }
+  async function appendComment() {
+    const value = comment.trim();
+    if (!item || saving || !value || item.comments.includes(value)) return;
+    const { photoCount, ...event } = item;
+    const comments = [...event.comments, value];
+    try {
+      await write({
+        ...event,
+        comments,
+        visit: event.visit ? { ...event.visit, comments } : null,
+      });
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "Не вдалося додати коментар.");
     }
   }
   async function confirm() {
@@ -232,7 +307,15 @@ function Chat({
       <EventEditor
         car={car}
         initial={item}
-        draft={{ ...startDraft(item), ...(next ? { paid: amount } : {}) }}
+        draft={{
+          ...startDraft(item),
+          ...(next ? { paid: amount } : {}),
+          ...(filter?.action === "comment" &&
+          comment.trim() &&
+          !item.comments.includes(comment.trim())
+            ? { comment: [...item.comments, comment.trim()].join("\n") }
+            : {}),
+        }}
         onSave={write}
         onClose={() => edit(false)}
       />
@@ -263,8 +346,8 @@ function Chat({
           {!question && (
             <>
               <Typography>
-                Знайду витрату за назвою, тегами чи приблизною сумою. Можу
-                підготувати зміну суми або відкрити запис для редагування.
+                Знайду витрати, підрахую суму за період або підготую зміну суми
+                чи новий коментар.
               </Typography>
               <Box sx={{ p: 2, bgcolor: "var(--tint)", borderRadius: 2 }}>
                 <Typography variant="caption" color="text.secondary">
@@ -274,10 +357,28 @@ function Chat({
                 <Button onClick={() => type(example)}>
                   Використати приклад
                 </Button>
+                <Button
+                  onClick={() =>
+                    type(
+                      "Скільки я витратив на обслуговування автомобіля за останні три місяці?",
+                    )
+                  }
+                >
+                  Витрати за три місяці
+                </Button>
+                <Button
+                  onClick={() =>
+                    type(
+                      "Знайди останній візит на BRS і додай коментар про необхідність заміни амортизаторів.",
+                    )
+                  }
+                >
+                  Коментар до візиту
+                </Button>
               </Box>
               <Typography variant="body2" color="text.secondary">
-                AI отримає лише ваш запит. Зміни зберігаються після
-                підтвердження.
+                Codex через OpenAI отримує текст запиту. Журнал аналізується у
+                браузері. Зміни зберігаються після підтвердження.
               </Typography>
             </>
           )}
@@ -313,15 +414,63 @@ function Chat({
                 {waiting
                   ? "AI уточнює збіги. Запис можна обрати вже зараз."
                   : local
-                    ? "Пошук за словами й сумою"
-                    : "AI уточнив результати пошуку"}
+                    ? "Локальний пошук"
+                    : "AI уточнив результати пошуку · Codex"}
               </Typography>
+              {summary && filter && (
+                <Box sx={{ borderRadius: 2, p: 2, bgcolor: "var(--tint)" }}>
+                  <Typography variant="body2">
+                    {
+                      {
+                        maintenance: "СТО та запчастини",
+                        fuel: "Пальне",
+                        all: "Усі категорії",
+                        visits: "Візити на СТО",
+                      }[filter.category]
+                    }
+                    {filter.query && filter.query !== "__unknown__"
+                      ? " · " + filter.query
+                      : ""}
+                  </Typography>
+                  <Typography variant="body2">
+                    {filter.start || filter.end
+                      ? (filter.start
+                          ? date(filter.start)
+                          : "Початок журналу") +
+                        " — " +
+                        (filter.end ? date(filter.end) : "сьогодні")
+                      : "Весь період"}
+                  </Typography>
+                  {filter.query === "__unknown__" ? (
+                    <Typography>Уточніть категорію або період.</Typography>
+                  ) : (
+                    <>
+                      <Typography variant="h5">
+                        {price(summary.total)}
+                      </Typography>
+                      <Typography variant="body2">
+                        Підтверджені записи · {summary.rows.length}
+                      </Typography>
+                      {!!(summary.omitted + summary.undated) && (
+                        <Typography variant="caption">
+                          Пропущено без точної дати · {summary.undated}. Без
+                          підтвердження або суми · {summary.omitted}.
+                        </Typography>
+                      )}
+                    </>
+                  )}
+                </Box>
+              )}
               <Typography>
-                {results.length
-                  ? "Який запис ви мали на увазі?"
-                  : waiting
-                    ? "Перевіряю опис на Samsung…"
-                    : "Збігів немає. Спробуйте вказати інше слово з назви або приблизну суму."}
+                {summary
+                  ? "Записи в розрахунку"
+                  : filter?.order === "latest" && results.length
+                    ? "Найновіші збіги спочатку"
+                    : results.length
+                      ? "Який запис ви мали на увазі?"
+                      : waiting
+                        ? "Перевіряю опис на Samsung…"
+                        : "Збігів немає. Спробуйте вказати інше слово з назви або приблизну суму."}
               </Typography>
               {results.slice(0, limit).map((row) => (
                 <Button
@@ -371,38 +520,80 @@ function Chat({
               <Typography>
                 Сума в журналі <strong>{price(item.paid)}</strong>
               </Typography>
-              <TextField
-                disabled={saving}
-                label="Нова сума, ₴"
-                value={amount}
-                inputProps={{ inputMode: "decimal", maxLength: 18 }}
-                onChange={(e) => setAmount(e.target.value)}
-                error={!!amount && !next}
-                helperText={
-                  amount && !next
-                    ? "Введіть додатну суму з точністю до копійок."
-                    : undefined
-                }
-              />
-              {next && (
-                <Alert severity="info">
-                  {next === item.paid
-                    ? "Сума вже така сама."
-                    : price(item.paid) + " → " + price(next)}
-                </Alert>
-              )}
-              {complicated ? (
-                <Typography variant="body2">
-                  Перевірте пов’язані поля в редакторі перед збереженням.
-                </Typography>
+              {filter?.action === "comment" ? (
+                <>
+                  <Typography variant="body2">
+                    Наявні коментарі залишаться без змін.
+                  </Typography>
+                  {item.comments.map((c, i) => (
+                    <Typography
+                      key={i}
+                      sx={{ overflowWrap: "anywhere" }}
+                      variant="body2"
+                    >
+                      {c}
+                    </Typography>
+                  ))}
+                  <TextField
+                    label="Новий коментар"
+                    multiline
+                    minRows={2}
+                    disabled={saving}
+                    value={comment}
+                    inputProps={{ maxLength: 1500 }}
+                    onChange={(e) => annotate(e.target.value)}
+                  />
+                  {item.comments.includes(comment.trim()) && (
+                    <Alert severity="warning">Такий коментар уже є.</Alert>
+                  )}
+                  <Button
+                    variant="contained"
+                    disabled={
+                      saving ||
+                      !comment.trim() ||
+                      item.comments.includes(comment.trim())
+                    }
+                    onClick={appendComment}
+                  >
+                    Підтвердити додавання коментаря
+                  </Button>
+                </>
               ) : (
-                <Button
-                  variant="contained"
-                  disabled={!next || next === item.paid || saving}
-                  onClick={confirm}
-                >
-                  Підтвердити зміну суми
-                </Button>
+                <>
+                  <TextField
+                    disabled={saving}
+                    label="Нова сума, ₴"
+                    value={amount}
+                    inputProps={{ inputMode: "decimal", maxLength: 18 }}
+                    onChange={(e) => setAmount(e.target.value)}
+                    error={!!amount && !next}
+                    helperText={
+                      amount && !next
+                        ? "Введіть додатну суму з точністю до копійок."
+                        : undefined
+                    }
+                  />
+                  {next && (
+                    <Alert severity="info">
+                      {next === item.paid
+                        ? "Сума вже така сама."
+                        : price(item.paid) + " → " + price(next)}
+                    </Alert>
+                  )}
+                  {complicated ? (
+                    <Typography variant="body2">
+                      Перевірте пов’язані поля в редакторі перед збереженням.
+                    </Typography>
+                  ) : (
+                    <Button
+                      variant="contained"
+                      disabled={!next || next === item.paid || saving}
+                      onClick={confirm}
+                    >
+                      Підтвердити зміну суми
+                    </Button>
+                  )}
+                </>
               )}
               <Button
                 disabled={saving}
@@ -458,7 +649,7 @@ function Chat({
                 variant="contained"
                 disabled={!text.trim()}
               >
-                Знайти запис
+                Надіслати запит
               </Button>
             </Box>
           )}

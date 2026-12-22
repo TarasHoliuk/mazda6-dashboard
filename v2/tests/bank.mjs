@@ -59,3 +59,48 @@ assert.equal(
   })[1].category,
   "За описом",
 );
+
+const { duplicateCheck, mergeDebits } = await import("../src/bank.ts");
+const mono =
+  csvDebits(`Дата i час операції,Деталі операції,MCC,Сума в валюті картки (UAH),Сума в валюті операції,Валюта,Сума кешбеку (UAH)
+02.04.2026 15:00:10,Sample,5541,-440.50,-10,USD,0
+02.04.2026 15:01:00,Sample,5541,-440.50,-10,USD,0
+02.04.2026 15:02:00,Sample,5541,440.50,10,USD,0`);
+assert.equal(mono.length, 2);
+assert.equal(mono[0].paid, 440.5);
+assert.equal(mono[0].bank, "monobank");
+assert.equal(mono[1].time, "15:01:00");
+const privat = table([
+  ["Виписка"],
+  [
+    "Дата",
+    "Категорія",
+    "Картка",
+    "Опис операції",
+    "Сума в валюті картки",
+    "Валюта картки",
+  ],
+  ["02.04.2026 15:00:10", "Авто", "masked", "Sample", "-440.50", "UAH"],
+  ["04.04.2026", "Авто", "masked", "LuxWash", "-50", "UAH"],
+  ["05.04.2026", "Інше", "masked", "Автоплатіж", "-10", "UAH"],
+]);
+assert.equal(privat[0].bank, "ПриватБанк");
+assert.equal(privat[0].suggested, true);
+assert.equal(privat[1].suggested, false);
+assert.equal(privat[1].category, "Автомобіль");
+assert.equal(privat[2].category, "");
+assert.equal(mergeDebits(mono, mono).length, 2);
+assert.equal(mergeDebits(mono, privat).length, 5);
+assert.equal(mergeDebits([mono[0]], [mono[0], mono[0]]).length, 2);
+assert(duplicateCheck(mono, [])(mono[1]));
+assert(duplicateCheck(privat, [seedDebit(mono[0])])(privat[0]));
+assert(!duplicateCheck(privat, [])(privat[1]));
+const example = Array.from({ length: 4100 }, (_, i) => ({
+  ...mono[0],
+  id: String(i),
+  paid: i + 1,
+}));
+assert.equal(mergeDebits(example, example).length, 4100);
+console.log(
+  "PASS multi-bank UAH amounts, auto suggestions, large overlapping exports, repeated purchases",
+);

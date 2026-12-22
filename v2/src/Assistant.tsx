@@ -37,6 +37,7 @@ type Props = {
   reload: () => Promise<unknown>;
   journal: Journal;
   car: Vehicle;
+  saveBatch: (rows: Expense[]) => Promise<void>;
   save: (e: Expense) => Promise<void>;
 };
 
@@ -93,6 +94,7 @@ function Chat({
   journal,
   car,
   save,
+  saveBatch,
 }: Props & {
   payments: [
     Record<string, string>,
@@ -598,6 +600,7 @@ function Chat({
             car={car}
             client={client}
             save={save}
+            saveBatch={saveBatch}
             search={search}
             bankPlan={async (msg) => {
               const control = new AbortController();

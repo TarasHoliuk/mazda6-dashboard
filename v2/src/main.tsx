@@ -717,6 +717,7 @@ function Garage({
                 journal={journal}
                 car={car}
                 save={(e) => mutate(e)}
+                saveBatch={(rows) => importRecords(car, rows)}
               />
             )}
             {tab === 5 && car && !canChat && (

@@ -1,588 +1,1020 @@
 @import "./base.css";
-
-/* Workshop */
-:root {
-  --ink: #122032;
-  --muted: #525e72;
-  --accent: #264dcc;
-  --forest: #172745;
-  --tint: #edf3ff;
-  --edge: #d9e0ec;
-  --canvas: #f5f7fb;
-  --shape: 9px;
-  --rail: 204px;
-  --navy: #101c31;
-}
-body:has(.garage) {
-  background: var(--canvas);
-}
-.journal-nav .MuiTabs-indicator {
-  display: none;
-}
-.journal-nav .MuiTab-root {
-  border-radius: 8px;
-  color: #c2cde1;
-  transition: background 0.25s;
-}
-.journal-nav .MuiTab-root.Mui-selected {
-  background: #3059d1;
-  color: white;
-}
-.vehicle h2 {
-  font-size: 32px;
-}
-.panel .metrics > .card {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: start;
-  gap: 7px;
-}
-th {
-  background: #e9eff7;
-}
-.welcome .login {
-  background: var(--forest);
-  color: white;
-}
-.login p {
-  color: #d5e3ff;
-}
-.login .MuiButton-root {
-  background: white;
-  color: var(--forest);
-  border: 0;
-}
-.login .MuiButton-root:hover {
-  background: #c4d3ff;
-  color: #122032;
-}
-.login .dial {
-  position: absolute;
-  top: 50%;
-  right: 9%;
-  width: 34%;
-  aspect-ratio: 1;
-  transform: translateY(-50%);
-  border-radius: 50%;
-  background: repeating-conic-gradient(
-    from 225deg,
-    #c5daff 0 1deg,
-    transparent 1deg 5deg
-  );
-  mask: conic-gradient(from 225deg, #000 75%, transparent 75%);
-}
-.dial:before {
-  content: "";
-  position: absolute;
-  inset: 6%;
-  border: 20px solid var(--forest);
-  border-radius: 50%;
-  background: conic-gradient(from 225deg, #4c85ff, #75efe2 52%, #304671 52%);
-}
-.dial i {
-  position: absolute;
-  inset: 18%;
-  background: var(--forest);
-  border-radius: 50%;
-}
-.dial i:before {
-  content: "";
-  position: absolute;
-  width: 66%;
-  height: 5px;
-  top: 50%;
-  left: 50%;
-  background: white;
-  transform-origin: 0 50%;
-  transform: rotate(-38deg);
-  animation: needle 0.85s var(--ease);
-}
-@keyframes needle {
-  from {
-    transform: rotate(-225deg);
-  }
-}
-@media (min-width: 1120px) {
-  #root .garage {
-    padding-left: calc(var(--rail) + 34px);
-    padding-right: 34px;
-    max-width: 1590px;
-  }
-  .garage::before {
-    content: "";
-    position: fixed;
-    inset: 0 auto 0 0;
-    background: var(--navy);
-    width: var(--rail);
-    z-index: 1;
-  }
-  .garage header {
-    justify-content: end;
-    padding: 7px 0;
-    min-height: 98px;
-  }
-  .garage .brand,
-  .journal-nav .MuiTabs-root,
-  .actions a.profile.MuiButtonBase-root {
-    position: fixed;
-    left: 18px;
-    z-index: 2;
-    color: white;
-  }
-  .garage .brand {
-    top: 28px;
-  }
-  .actions a.profile.MuiButtonBase-root {
-    bottom: 26px;
-    background: #223451;
-    border: none;
-    min-width: 166px;
-  }
-  .journal-nav .MuiTabs-root {
-    top: 130px;
-    width: calc(var(--rail) - 36px);
-  }
-  .journal-nav .MuiTabs-list {
-    flex-direction: column;
-    gap: 6px;
-  }
-  .journal-nav .MuiTab-root {
-    flex-direction: row;
-    justify-content: start;
-    gap: 12px;
-  }
-  .vehicle {
-    margin-top: -72px;
-    min-height: 46px;
-    width: calc(100% - 200px);
-  }
-  .charts {
-    grid-template-columns: 1fr 1.6fr;
-  }
-  .charts > .card:last-child {
-    order: -1;
-  }
-}
-@media (max-width: 1119px) {
-  #root .garage {
-    padding-bottom: calc(98px + env(safe-area-inset-bottom));
-  }
-  .journal-nav .MuiTabs-root {
-    position: fixed;
-    z-index: 5;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    padding: 8px 15px calc(8px + env(safe-area-inset-bottom));
-    background: var(--navy);
-  }
-  .journal-nav .MuiTab-root {
-    flex: 1;
-    gap: 4px;
-    font-size: 12px;
-  }
-  .journal-nav .MuiTabs-list {
-    justify-content: center;
-  }
-  .vehicle {
-    margin: 12px 0 26px;
-  }
-}
-@media (max-width: 740px) {
-  .login .dial {
-    display: none;
-  }
-}
-
-.panel > .filters {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr));
-}
-.panel > .filters .MuiInputBase-root {
-  height: 44px;
-}
-.panel > .filters .MuiInputAdornment-root {
-  margin-left: 0;
-}
-.panel > .filters .MuiIconButton-root {
-  padding: 5px;
-  margin-right: -6px;
-}
-.panel > .filters input {
-  padding-inline: 10px 0;
-}
-@media (min-width: 711px) and (max-width: 1040px),
-  (min-width: 1120px) and (max-width: 1250px) {
-  .panel-0 > .filters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .panel-2 > .filters {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .panel-2 > .filters > * {
-    grid-column: span 2;
-  }
-  .panel-2 > .filters > :nth-child(-n + 2) {
-    grid-column: span 3;
-  }
-}
-@media (max-width: 710px) {
-  .panel > .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 8px;
-  }
-  .panel > .filters .MuiInputBase-root {
-    font-size: 13px;
-    padding-right: 10px;
-  }
-  .panel > .filters .MuiSvgIcon-root {
-    font-size: 19px;
-  }
-  .panel > .filters > :last-child:nth-child(odd) {
-    grid-column: 1/-1;
-  }
-}
-@media (max-width: 360px) {
-  .panel > .filters {
-    grid-template-columns: 1fr;
-  }
-}
-
-.brand {
-  color: inherit;
-  text-decoration: none;
-}
-.journal-nav {
-  position: absolute;
-}
-.actions .profile.MuiButtonBase-root[aria-current="page"] {
-  background: var(--accent);
-  color: white;
-  border-color: var(--accent);
-}
-@media (min-width: 1120px) {
-  .garage.compact {
-    --rail: 80px;
-  }
-  .garage .toggle-nav {
-    position: fixed;
-    z-index: 4;
-    top: 78px;
-    left: 18px;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 10px;
-    color: rgb(255 255 255 / 56%);
-    background: transparent;
-  }
-  .garage .toggle-nav:is(:hover, :focus-visible, .Mui-focusVisible) {
-    color: white;
-    background-color: rgb(255 255 255 / 12%);
-  }
-  .garage .toggle-nav:focus-visible {
-    outline: 2px solid white;
-    outline-offset: 1px;
-  }
-  .garage .journal-nav .MuiTabs-root {
-    max-height: calc(100dvh - 217px);
-    overflow: auto;
-  }
-  .garage .journal-nav .MuiTab-root {
-    max-width: none;
-    min-width: 0;
-  }
-  .compact .brand {
-    left: 20px;
-  }
-  .compact .brand h1,
-  .compact .journal-nav .MuiTab-root > span:first-child,
-  .compact .actions .profile > span:not(.MuiTouchRipple-root) {
-    display: none;
-  }
-  .compact .journal-nav .MuiTab-root,
-  .compact .actions a.profile.MuiButtonBase-root {
-    min-width: 44px;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    justify-content: center;
-  }
-  .compact .journal-nav .MuiTab-root::before {
-    width: 21px;
-    height: 21px;
-  }
-  .garage .actions .profile[aria-current="page"] {
-    background: #3059d1;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    #root .garage {
-      transition: padding-left 0.18s ease;
-    }
-    .garage::before,
-    .journal-nav .MuiTabs-root {
-      transition: width 0.18s ease;
-    }
-    .garage .toggle-nav {
-      transition:
-        color 0.15s,
-        background-color 0.15s;
-    }
-  }
-}
-.station-key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  font-size: 13px;
-  font-weight: 650;
-}
-.station-key span {
-  display: flex;
+.hero {
+  display: grid;
   align-items: center;
+  grid-template-columns: 35% minmax(0, 1fr) 25%;
+  gap: 16px;
+  min-height: 214px;
+  padding: 22px 34px;
+}
+.hero .cover-image {
+  height: 164px;
+  width: 100%;
+  background: white;
+}
+.hero .cover-image img {
+  object-fit: contain;
+}
+.hero .car-cover {
+  max-width: 355px;
+}
+.hero .cover-empty {
+  min-height: 142px;
+}
+.hero .cover-actions {
+  bottom: 4px;
+  right: 4px;
+}
+.hero .cover-actions .MuiIconButton-root {
+  width: 30px;
+  height: 30px;
+}
+.identity h2 {
+  font-size: 34px;
+}
+.identity p {
+  color: var(--muted);
+  margin: 10px 0 20px;
+}
+.plate {
+  padding: 1px 7px 1px 20px;
+  background: linear-gradient(#1455df 50%, #ffde44 50%) left/14px 100% no-repeat;
+  border: 1px solid #c5cedd;
+  border-radius: 4px;
+  letter-spacing: 0.03em;
+  font-size: 13px;
+}
+.odometer {
+  border-left: 1px solid var(--edge);
+  padding-left: clamp(15px, 3vw, 44px);
+}
+.odometer svg {
+  width: 16px;
+  height: 16px;
+}
+.odometer small {
+  font-size: 13px;
   gap: 6px;
 }
-.station-key i {
-  width: 11px;
-  height: 11px;
-  border-radius: 4px;
+.odometer strong,
+.total,
+.metrics strong {
+  display: block;
+  font: 780 31px/1.25 var(--heading);
+  letter-spacing: -0.034em;
+  margin: 6px 0;
 }
-.driving-note {
-  font-size: 13px;
-  color: var(--muted);
-  margin: -4px 0 18px;
+.odometer em {
+  font-size: 0.68em;
+  font-style: normal;
 }
-@media (min-width: 641px) {
-  .panel-1 .metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+.odometer button {
+  margin-top: 5px;
 }
-.scroll .action-cell {
-  width: 38px;
-  padding-inline: 1px;
-  text-align: center;
-  white-space: nowrap;
-}
-.action-cell .MuiIconButton-root {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-}
-.action-cell .MuiIconButton-root:not(:disabled) {
-  color: #425471;
-}
-.action-cell .MuiIconButton-root.row-comment:not(:disabled) {
-  color: var(--accent);
-}
-.action-cell .MuiIconButton-root:hover {
-  background: #dfe8ff;
-  color: #2346c2;
-}
-.action-cell .MuiIconButton-root.row-delete:hover {
-  color: #bd3039;
-  background: #ffe7e8;
-}
-.scroll tfoot td {
-  text-align: center;
-  font-size: 14px;
-  color: var(--muted);
-}
-@media (max-width: 900px) {
-  .scroll tbody tr {
-    display: grid;
-    grid-template-columns: 1fr 46px 46px 46px;
-  }
-  .scroll tbody td:not(.action-cell) {
-    grid-column: 1/-1;
-  }
-  .scroll td.action-cell {
-    width: auto;
-    display: flex;
-    justify-content: center;
-    margin-top: 6px;
-  }
-  .scroll td.action-cell:nth-last-child(3) {
-    grid-column: 2;
-  }
-  .scroll .action-cell .MuiIconButton-root {
-    height: 44px;
-    width: 44px;
-  }
-  .scroll tfoot,
-  .scroll tfoot tr,
-  .scroll tfoot td {
-    display: block;
-    width: 100%;
-  }
-  .scroll td.action-cell::before,
-  .scroll tfoot td::before {
-    display: none;
-  }
-}
-.panel .scroll {
-  max-height: min(72dvh, 900px);
-  overflow: auto;
-  scroll-padding-top: 54px;
-  scrollbar-color: #aabbd5 transparent;
-}
-.scroll thead th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: #edf3fd;
-  box-shadow: inset 0 -1px #d3dff1;
-}
+.under,
 .history-switch {
   display: flex;
-  gap: 4px;
-  width: fit-content;
-  background: #e6edf9;
-  padding: 4px;
-  border-radius: 14px;
-  margin: 16px 0;
+  gap: 30px;
+  margin: 18px 0 22px;
+  border-bottom: 1px solid var(--edge);
+  overflow: auto;
 }
-.history-switch button {
+.under > *,
+.history-switch .MuiButton-root {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--muted);
+  font-weight: 610;
+  padding: 0 1px 10px;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+}
+.under > span,
+.under button[aria-pressed="true"],
+.history-switch .MuiButton-root[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.history-switch {
+  margin-top: 0;
+}
+.highlights {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 20px;
+  margin: 0 0 20px;
+}
+.highlights .surface {
+  margin: 0;
+}
+.highlights h2 {
+  margin: 3px 0;
+}
+.summary-line {
+  color: var(--ink);
+  gap: 14px;
+  min-height: 89px;
+  margin-top: 8px;
+  font-weight: 620;
+}
+.summary-line + .summary-line {
+  border-top: 1px solid var(--edge);
+}
+.summary-line:hover {
+  color: var(--accent);
+}
+.summary-line b {
+  margin-left: auto;
+  text-align: right;
+}
+.summary-line > svg {
+  color: var(--muted);
+}
+.summary-line small {
+  margin-top: 6px;
+}
+.symbol {
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: #7344c4;
+  background: #f1ebff;
+}
+.summary-line .symbol {
+  width: 42px;
+  height: 42px;
+}
+.symbol.fuel {
+  color: var(--accent);
+  background: #edf2ff;
+}
+.symbol.visit {
+  color: #007b7d;
+  background: #def6f4;
+}
+.symbol.parts {
+  color: #a55600;
+  background: #fff2dc;
+}
+.symbol.mileage {
+  color: #53627b;
+  background: #edf1f7;
+}
+.total {
+  font-size: 26px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+  gap: 18px;
+  margin: 18px 0;
+}
+.metrics small {
+  font-weight: 500;
+}
+.metrics strong {
+  font-size: 18px;
+}
+.stats > :last-child {
+  margin-bottom: 0;
+}
+.driving-note {
+  color: var(--muted);
+  margin: 5px 0 22px;
+}
+.metrics:has(+ strong) {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 18px;
+}
+.month-chart {
+  overflow-x: auto;
+  padding: 13px 0 28px;
+}
+.month-chart > div {
+  display: flex;
+  align-items: end;
+  justify-content: space-around;
+  background: repeating-linear-gradient(
+    to top,
+    #e7ebf3 0 1px,
+    transparent 1px 33.33%
+  );
+  height: 105px;
+  width: 100%;
+  min-width: max-content;
+}
+.column {
+  position: relative;
+  height: 100%;
+  min-width: 47px;
+  flex: 1;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.column i {
+  background: #c1cfff;
+  border-radius: 6px 6px 0 0;
+  width: 54%;
+  max-width: 46px;
+}
+.column:last-child i,
+.column:hover i,
+.column:focus i {
+  background: var(--accent);
+}
+.column small {
+  position: absolute;
+  top: calc(100% + 6px);
+  text-transform: capitalize;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.highlights .column {
+  min-width: 34px;
+}
+.highlights .column small {
+  font-size: 11px;
+}
+.charts.mode0 .card:first-child h3,
+.mode0.graph0 .card:nth-child(2),
+.mode0:is(.graph1, .graph2) .card:first-child {
+  display: none;
+}
+.charts.mode1 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px;
+}
+.charts .MuiPaper-root {
+  box-shadow: none;
+  min-width: 0;
+  color: inherit;
+}
+.charts h3 {
+  font-size: 16px;
+  margin: 10px 0 13px;
+}
+.charts .MuiChartsAxis-line,
+.charts .MuiChartsAxis-tick {
+  display: none;
+}
+.compare > div {
+  margin: 15px 0;
+}
+.compare > div > div + div {
+  border-radius: 9px;
+  background: var(--tint);
+  margin-top: 8px;
+}
+.compare i {
+  display: block;
+  height: 6px;
+  background: #516aff;
   border-radius: 10px;
-  color: #435879;
-  font-weight: 650;
 }
-.history-switch [aria-pressed="true"] {
-  background: white;
-  box-shadow: 0 1px 4px #0b24551c;
-  color: #244dcc;
+.legend {
+  margin: 12px auto;
+  max-width: 520px;
 }
-.vehicle {
+.legend > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 10px;
 }
-.station-key {
-  margin-top: 12px;
-  justify-content: center;
+.legend i {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+  margin-right: 8px;
+  border-radius: 3px;
 }
-.journal-nav .MuiTab-root:nth-child(4) {
-  --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 10l2-5h12l2 5 2 2v6H2v-6l2-2h16M5 18v2m14-2v2M6 14h2m8 0h2'/%3E%3C/svg%3E");
+.tools {
+  margin-bottom: 12px;
 }
-.garage > header {
-  position: relative;
-  background: var(--navy);
-  color: white;
-  margin: 0 0 24px;
-  padding: 14px 0;
-  min-height: 96px;
-  gap: 12px;
-  flex-wrap: wrap;
+.tools select {
+  max-width: 166px;
 }
-.garage > header::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  box-shadow: 0 0 0 100vw var(--navy);
-  clip-path: inset(0 -100vw);
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 14px;
+  margin: 22px 0 14px;
 }
-.garage header .brand h1 {
-  color: white;
+.history .MuiChip-root {
+  margin: 2px 6px 6px 0;
+  max-width: 100%;
 }
-@media (min-width: 1120px) {
-  .garage header .actions {
-    order: 2;
-    margin-left: auto;
-  }
-  .garage header .fleet-links {
-    flex: 1;
-    border: 0;
-    font-size: 16px;
-  }
+.history .scroll {
+  border-radius: 0;
+  overflow: auto;
+  box-shadow: none;
+  max-height: 72vh;
+  color: inherit;
 }
-@media (max-width: 1119px) {
-  .garage header .profile.MuiButtonBase-root {
-    background: #233752;
-    color: white;
-    border-color: #415778;
-  }
+.scroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.45;
 }
-.fleet-links {
-  flex: 1 0 100%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  border-top: 1px solid #32445e;
-  padding: 10px 0;
-  color: #b2c5de;
+.scroll th,
+.scroll td {
+  text-align: left;
+  padding: 12px 9px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--edge);
+  color: var(--muted);
+}
+.scroll th {
+  font-size: 12px;
+  font-weight: 550;
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 2;
+  white-space: nowrap;
+}
+.scroll th button:enabled:hover {
+  color: var(--accent);
+}
+.scroll :is(td, th):first-child {
+  padding-left: 0;
+  white-space: nowrap;
+}
+.scroll :is(td, th):last-child {
+  padding-right: 0;
+}
+.scroll :is(td, th):nth-last-child(2) {
+  text-align: right;
+  white-space: nowrap;
+}
+.entry {
+  cursor: pointer;
+}
+.entry:hover {
+  background: #f9faff;
+}
+.scroll td:nth-last-child(2) {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+}
+.scroll td.cell1 {
+  width: 34%;
+  min-width: 155px;
+  overflow-wrap: anywhere;
+}
+.itemname b {
+  color: var(--ink);
   font-size: 14px;
 }
-.fleet-links button,
-.fleet-links a {
-  background: transparent;
+.itemname small {
+  margin-top: 2px;
+}
+.entry details {
+  font-size: 12px;
+  margin-left: 46px;
+  cursor: auto;
+}
+.entry summary {
+  color: var(--accent);
   cursor: pointer;
-  border: none;
-  color: inherit;
-  padding: 3px 0;
-  font: inherit;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-  text-align: left;
 }
-.fleet-links button + button:before {
-  content: "·";
-  margin-right: 10px;
-  color: #8395ad;
+.entry h4 {
+  font-size: 14px;
+  margin: 10px 0;
 }
-.fleet-links button[aria-pressed="true"],
-.fleet-links button:hover {
-  color: white;
+.entry ul {
+  padding-left: 15px;
 }
-.garage .vehicle {
-  margin: 0 0 16px;
-  width: 100%;
-  min-height: 38px;
+.state {
+  display: inline-flex;
+  border-radius: 25px;
+  padding: 4px 9px;
+  align-items: center;
+  gap: 6px;
+  background: #e3f7ef;
+  color: #087551;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
-.garage .vehicle h2 {
-  font-size: 24px;
+.state:before {
+  content: "";
+  background: currentColor;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
 }
-.car-label {
-  display: block;
-  margin-top: 4px;
-  max-width: 17ch;
+.state.pending {
+  color: #a55600;
+  background: #fff2dc;
+}
+.actions-cell {
+  width: 76px;
+}
+.actions-cell > div {
+  display: flex;
+  justify-content: flex-end;
+}
+.actions-cell button {
+  color: #65758d;
+  font-size: 12px;
+  gap: 3px;
+}
+.actions-cell svg {
+  width: 16px;
+  height: 16px;
+}
+.empty {
   color: var(--muted);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  text-align: center;
+  padding: 22px 0;
 }
-@media (max-width: 740px) {
-  .garage > header {
-    padding: 10px 0 0;
-    margin: 0 0 16px;
+.conversation {
+  max-width: 920px;
+  margin: 0 auto;
+  position: relative;
+  min-height: calc(100dvh - 171px);
+  padding-bottom: 145px;
+}
+.chat-caption {
+  min-height: 35px;
+  margin-bottom: 22px;
+}
+.ai-name {
+  font-weight: 680;
+}
+.ai-name img {
+  width: 28px;
+}
+.presence {
+  color: #a53638;
+  font-size: 12px;
+  font-weight: 600;
+}
+.presence[data-online="true"] {
+  color: #087551;
+}
+.sent {
+  background: #e9eeff;
+  padding: 16px;
+  border-radius: 16px 4px 16px 16px;
+  align-self: end;
+  max-width: 85%;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.sent .MuiChip-root {
+  background: white;
+  margin: 0 6px 7px 0;
+  max-width: 100%;
+}
+.inbox .composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin-top: auto;
+  background: var(--canvas);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  padding: 14px 0;
+  row-gap: 6px;
+}
+.composer .MuiTextField-root {
+  grid-row: 2;
+  grid-column: 1/-1;
+}
+.composer .MuiOutlinedInput-root {
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 4px 16px #22357b0a;
+  padding: 17px 60px;
+  font-size: 14px;
+}
+.composer .MuiStack-root {
+  grid-row: 1;
+  grid-column: 1/-1;
+  overflow: hidden;
+}
+.composer .MuiTypography-caption {
+  text-align: center;
+  grid-column: 1/-1;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.compose-actions {
+  display: contents;
+}
+.compose-actions .MuiButton-root {
+  grid-row: 2;
+  align-self: center;
+  min-width: 38px;
+  height: 38px;
+  width: 38px;
+  padding: 0;
+  z-index: 1;
+  border-radius: 11px;
+  margin: 0 10px;
+}
+.compose-actions label {
+  grid-column: 1;
+  color: var(--ink);
+}
+.compose-actions button {
+  grid-column: 3;
+}
+.conversation:has(.inbox) {
+  padding-bottom: 0;
+}
+.conversation > .MuiStack-root {
+  min-height: calc(100dvh - 230px);
+}
+.conversation .inbox {
+  flex: 1;
+}
+.drafts .MuiTableCell-root {
+  font-size: 13px;
+  border-color: var(--edge);
+}
+.drafts .MuiTableHead-root th {
+  background: #f7f9fd;
+  color: var(--muted);
+}
+.drafts .MuiTableContainer-root {
+  margin-top: 12px;
+}
+@media (max-width: 1170px) {
+  .hero {
+    padding: 16px;
+    grid-template-columns: 30% 1fr 27%;
+  }
+  .odometer {
+    padding-left: 15px;
+  }
+  .odometer strong {
+    font-size: 25px;
+  }
+  .highlights {
+    gap: 14px;
+  }
+  .summary-line {
+    gap: 7px;
+  }
+  .highlights .surface {
+    padding: 15px;
+  }
+}
+@media (max-width: 960px) {
+  .conversation .composer {
+    bottom: calc(63px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 780px) {
+  .highlights,
+  .charts.mode1 {
+    grid-template-columns: 1fr;
+  }
+  .highlights {
+    margin-bottom: 14px;
+  }
+  .hero {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    min-height: 0;
+  }
+  .identity {
+    grid-column: 1/-1;
+    grid-row: 1;
+    position: relative;
+    padding-right: 47px;
+  }
+  .identity .outline {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 38px;
+    padding: 0;
+  }
+  .identity .outline span {
+    display: none;
+  }
+  .identity h2 {
+    font-size: 23px;
+  }
+  .identity p {
+    font-size: 13px;
+    margin: 4px 0;
+  }
+  .odometer {
+    border: 0;
+    padding-left: 2px;
+  }
+  .odometer strong {
+    font-size: 22px;
+  }
+  .odometer small {
+    font-size: 11px;
+  }
+  .odometer button {
+    margin-top: 2px;
+  }
+  .hero .cover-image {
+    height: 95px;
+  }
+  .hero .cover-empty {
+    min-height: 95px;
+    flex-direction: column;
+    font-size: 12px;
+  }
+  .under,
+  .history-switch {
+    margin: 12px 0 14px;
+    gap: 20px;
+  }
+  .under > *,
+  .history-switch .MuiButton-root {
+    font-size: 13px;
+    min-height: 39px;
+    padding-bottom: 5px;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin: 15px 0;
+  }
+  .metrics strong {
+    font-size: 16px;
+  }
+  .tools .inline {
+    gap: 7px;
+  }
+  .tools select {
+    max-width: 128px;
+    padding-inline: 6px;
+  }
+  .surface + .surface {
+    margin-top: 14px;
+  }
+  .scroll table,
+  .scroll tbody {
+    display: block;
+  }
+  .scroll thead {
+    display: none;
+  }
+  .entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    align-items: center;
+    border-top: 1px solid var(--edge);
+    padding: 12px 0;
+  }
+  .scroll .entry td {
+    display: block;
+    padding: 0;
+    width: auto;
+    min-width: 0;
+    border: none;
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .entry .cell1 {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .entry .cell0 {
+    grid-row: 2;
+    grid-column: 1;
+    margin-left: 39px;
+  }
+  .entry td:nth-last-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .scroll .entry td:nth-last-child(2) {
+    font-size: 13px;
+  }
+  .entry .cell5 {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+  }
+  .entry .actions-cell {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: end;
+  }
+  .entry.type0 .cell4 {
+    grid-row: 3;
+    grid-column: 1;
+    margin-left: 39px;
+  }
+  .entry.type2 :is(.cell2, .cell3, .cell4),
+  .entry.type1 :is(.cell2, .cell3) {
+    grid-column: 1;
+  }
+  .entry.type2 :is(.cell3, .cell4):before,
+  .entry.type1 :is(.cell2, .cell3):before {
+    content: attr(data-label) " · ";
+    color: var(--muted);
+  }
+  .entry .itemname {
     gap: 8px;
   }
-  .garage header .profile.MuiButtonBase-root {
-    min-width: 40px;
-    padding: 8px;
+  .entry .symbol {
+    width: 31px;
+    height: 31px;
+    border-radius: 9px;
   }
-  .garage .journal-nav .MuiTab-root {
+  .entry .itemname b {
+    font-size: 13px;
+  }
+  .entry .itemname small {
+    font-size: 11px;
+  }
+  .entry .actions-cell button {
+    padding: 4px 6px;
+  }
+  .entry .state {
+    font-size: 10px;
+  }
+  .entry details {
+    margin-left: 39px;
+  }
+  .drafts table,
+  .drafts tbody {
+    display: block;
+  }
+  .drafts thead {
+    display: none;
+  }
+  .drafts tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    border-bottom: 1px solid var(--edge);
+    padding: 10px;
+    gap: 10px;
+  }
+  .drafts tbody tr td.MuiTableCell-root {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: none;
+    overflow-wrap: anywhere;
     min-width: 0;
-    padding: 8px 0;
-    font-size: 12px;
-    flex-direction: column;
   }
-  .garage .journal-nav .MuiTabs-root {
+  .drafts tbody tr td:last-child {
+    grid-column: 1/-1;
+  }
+  .chat-caption {
+    margin-bottom: 13px;
+  }
+  .sent {
+    max-width: 100%;
+  }
+  .composer .MuiOutlinedInput-root {
+    padding: 13px 52px;
+    font-size: 16px;
+  }
+  .composer .MuiTypography-caption {
+    font-size: 10px;
+  }
+  .compose-actions .MuiButton-root {
+    margin: 0 6px;
+  }
+}
+.drafts td:last-child {
+  white-space: nowrap;
+}
+.drafts .MuiTableCell-root:nth-child(3) {
+  white-space: nowrap;
+}
+.drafts td:last-child .MuiButton-root {
+  width: 34px;
+  height: 36px;
+  padding: 6px;
+  color: var(--muted);
+}
+.drafts td:last-child .MuiButton-root:hover {
+  color: var(--accent);
+}
+.drafts td:last-child .lucide {
+  width: 17px;
+}
+.drafts .matched.MuiTableCell-root {
+  color: var(--accent);
+  font-weight: 650;
+}
+.drafts .diff.MuiTableCell-root {
+  color: #a55600;
+  font-weight: 650;
+}
+.state.info {
+  background: var(--tint);
+  color: #2949ed;
+}
+.payment {
+  margin-left: 46px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.payment summary {
+  cursor: pointer;
+  color: var(--accent);
+  margin-top: 4px;
+}
+@media (max-width: 780px) {
+  .drafts tbody tr {
+    grid-template-columns: 1fr 1fr auto;
+    gap: 7px;
+    padding-inline: 3px;
+  }
+  .drafts tbody tr td:first-child {
+    grid-column: 1/3;
+    grid-row: 1;
+  }
+  .drafts tbody tr td:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .drafts tbody tr td:nth-child(2),
+  .drafts tbody tr td:nth-child(3) {
+    grid-row: 2;
+    text-align: left;
+    font-weight: 600;
+  }
+  .drafts tbody tr td:nth-child(2):before,
+  .drafts tbody tr td:nth-child(3):before {
+    content: "Документ";
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 450;
+  }
+  .drafts tbody tr td:nth-child(3):before {
+    content: "Списання";
+  }
+  .drafts tbody tr td:nth-child(4) {
+    grid-row: 2;
+    align-self: end;
+  }
+  .drafts .state {
+    white-space: normal;
+    padding-inline: 6px;
+  }
+  .drafts .payment {
+    margin-left: 0;
+  }
+  .drafts .itemname {
+    gap: 6px;
+  }
+  .drafts .itemname .symbol {
+    width: 26px;
+    height: 26px;
+  }
+  .drafts .MuiTableContainer-root {
+    border: 0;
+  }
+  .drafts .MuiTableContainer-root table {
+    min-width: 0;
+  }
+  .drafts .MuiTableCell-root .itemname > div {
+    min-width: 0;
+  }
+  .drafts td:last-child .MuiButton-root {
+    width: 30px;
+    padding: 5px;
+  }
+}
+.draft-message .ai-name {
+  margin-bottom: 14px;
+}
+.conversation:has(.draft-message) .chat-intro {
+  display: none;
+}
+.chat-intro {
+  display: grid;
+  gap: 16px;
+}
+.drafts .MuiTableCell-root {
+  line-height: 1.35;
+}
+.drafts .MuiTableContainer-root {
+  max-height: unset;
+}
+.chat-caption {
+  padding-right: 130px;
+}
+.inbox > .presence {
+  position: absolute;
+  right: 0;
+  top: 8px;
+}
+.conversation:not(:has(.presence)) .chat-caption {
+  padding-right: 0;
+}
+.conversation:has(.presence) .chat-caption button {
+  margin-left: auto;
+}
+@media (max-width: 650px) {
+  .MuiDialog-root .MuiDialog-paperFullScreen {
+    height: auto;
+  }
+  .conversation .chat-caption {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .inbox > .presence {
+    font-size: 11px;
+  }
+  .composer .MuiChip-root {
+    max-width: 100%;
+  }
+  .drafts td .MuiTypography-caption {
+    font-size: 11px;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1080px) {
+  .scroll th,
+  .scroll td {
     padding-inline: 4px;
   }
-  .garage .vehicle h2 {
-    font-size: 21px;
+  .scroll th {
+    white-space: normal;
   }
-  .garage header .brand h1 {
-    font-size: 20px;
+}
+@media (hover: hover) {
+  .hero .cover-actions {
+    opacity: 0;
+    transition: opacity 0.15s;
   }
-  .garage .brand .mark {
-    width: 30px;
-    height: 30px;
+  .hero .cover-image:is(:hover, :focus-within) .cover-actions {
+    opacity: 1;
   }
-  .garage header .brand {
-    gap: 6px;
+}
+@media (max-width: 780px) {
+  .hero .cover-actions {
+    bottom: 0;
+    right: 0;
+  }
+  .hero .cover-actions .MuiIconButton-root {
+    width: 27px;
+    height: 27px;
+  }
+  .hero .cover-actions svg {
+    width: 16px;
+    height: 16px;
+  }
+  .odo-row .actions-cell {
+    grid-row: 1;
+  }
+  .highlights .surface + .surface {
+    margin-top: 0;
+  }
+}
+
+.hero,
+.chat-caption,
+.summary-line,
+.legend,
+.itemname,
+.metric,
+.metrics,
+.car-tile {
+  overflow-wrap: anywhere;
+}
+.metrics > * {
+  min-width: 0;
+}
+.entry .cell1 b {
+  word-break: break-word;
+}
+@media (max-width: 780px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .entry {
+    grid-template-columns: minmax(0, 1fr) minmax(82px, max-content);
+  }
+  .scroll .entry td:nth-last-child(2) {
+    max-width: 116px;
+  }
+  .scroll .entry .cell0 {
+    white-space: normal;
+  }
+  .history .scroll {
+    max-height: none;
   }
 }

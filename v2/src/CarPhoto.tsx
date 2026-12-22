@@ -1,3 +1,4 @@
+import { Car } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -14,7 +15,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Vehicle } from "./types";
 import "./photo.css";
 
-type Props = { car: Vehicle; client: SupabaseClient | null; owner: string };
+type Props = {
+  mini?: boolean;
+  car: Vehicle;
+  client: SupabaseClient | null;
+  owner: string;
+};
 const bucket = "vehicle-photos";
 const path = (owner: string, id: string) => `${owner}/${id}/cover.webp`;
 const demoPhotos = new Map<string, Blob>();
@@ -80,7 +86,7 @@ export default function CarPhoto(props: Props) {
   return <Cover key={path(props.owner, props.car.vehicle_id)} {...props} />;
 }
 
-function Cover({ client, owner, car }: Props) {
+function Cover({ mini, client, owner, car }: Props) {
   const location = path(owner, car.vehicle_id);
   const input = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<Blob | null>(null);
@@ -114,12 +120,17 @@ function Cover({ client, owner, car }: Props) {
         if (response.status === 404) return null;
         if (response.status === 400) {
           const detail = await response.json().catch(() => null);
-          if (String(detail?.statusCode) === "404" || detail?.code === "NoSuchKey")
+          if (
+            String(detail?.statusCode) === "404" ||
+            detail?.code === "NoSuchKey"
+          )
             return null;
         }
       }
       throw error;
     }
+    const changed = () => setAttempt((i) => i + 1);
+    if (mini) window.addEventListener(location, changed);
     load()
       .then((blob) => {
         if (active) setPhoto(blob);
@@ -131,6 +142,7 @@ function Cover({ client, owner, car }: Props) {
         if (active) setLoading(false);
       });
     return () => {
+      window.removeEventListener(location, changed);
       active = false;
     };
   }, [client, location, attempt]);
@@ -174,6 +186,7 @@ function Cover({ client, owner, car }: Props) {
       } else if (client) await removeCover(client, owner, car.vehicle_id);
       else demoPhotos.delete(location);
       setPhoto(draft);
+      window.dispatchEvent(new Event(location));
       close();
     } catch {
       setError(
@@ -185,6 +198,7 @@ function Cover({ client, owner, car }: Props) {
       setBusy(false);
     }
   }
+  if (mini) return photo ? <Photo name="" blob={photo} /> : <Car />;
   const camera = (
     <svg
       width="22"

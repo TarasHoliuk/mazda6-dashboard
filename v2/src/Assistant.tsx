@@ -1,3 +1,4 @@
+import { Car, SquarePen } from "lucide-react";
 import AIInbox from "./AIInbox";
 import type { Debit } from "./bank";
 import { wake } from "./wake";
@@ -6,13 +7,7 @@ import {
   Alert,
   Box,
   Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  IconButton,
   Stack,
-  Tooltip,
   Typography,
   TextField,
   LinearProgress,
@@ -37,6 +32,7 @@ const price = (n: number | null) =>
 const date = (v: string) => v.split("-").reverse().join(".");
 const example = "Купував фарби приблизно за 1 200 грн. Зміни суму на 1 475.";
 type Props = {
+  active: boolean;
   client: SupabaseClient;
   reload: () => Promise<unknown>;
   journal: Journal;
@@ -82,42 +78,11 @@ async function understand(
 }
 
 export default function Assistant(props: Props) {
-  const [open, show] = useState(false);
   const bank = useState<Debit[]>([]);
   const payments = useState<Record<string, string>>({});
-  return (
-    <>
-      <Tooltip title="Чат із журналом">
-        <IconButton
-          className="import-events"
-          aria-label="Чат із журналом"
-          onClick={() => show(true)}
-        >
-          <svg
-            width="23"
-            height="23"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 4H6a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h1v3l5-3h6a3 3 0 0 0 3-3v-4M7 10h4m-4 4h9M18 2l1.2 3.8L23 7l-3.8 1.2L18 12l-1.2-3.8L13 7l3.8-1.2Z" />
-          </svg>
-        </IconButton>
-      </Tooltip>
-      {open && (
-        <Chat
-          payments={payments}
-          bank={bank}
-          {...props}
-          close={() => show(false)}
-        />
-      )}
-    </>
-  );
+  return props.active ? (
+    <Chat payments={payments} bank={bank} {...props} />
+  ) : null;
 }
 
 function Chat({
@@ -128,14 +93,12 @@ function Chat({
   journal,
   car,
   save,
-  close,
 }: Props & {
   payments: [
     Record<string, string>,
     React.Dispatch<React.SetStateAction<Record<string, string>>>,
   ];
   bank: [Debit[], React.Dispatch<React.SetStateAction<Debit[]>>];
-  close: () => void;
 }) {
   const [text, type] = useState(""),
     [question, ask] = useState(""),
@@ -352,30 +315,27 @@ function Chat({
       />
     );
   return (
-    <Dialog
-      fullWidth
-      maxWidth="md"
-      open
-      aria-label="Чат із журналом"
-      onClose={(_, reason) => {
-        if (!saving && reason !== "backdropClick") close();
-      }}
-    >
-      <DialogTitle>
-        Чат із журналом
-        <Typography
-          component="span"
-          display="block"
-          variant="body2"
-          color="text.secondary"
-        >
-          {car.vehicle_name}
-        </Typography>
-      </DialogTitle>
-      <DialogContent dividers>
-        <Stack spacing={2} aria-live="polite">
-          {!question && !bank[0].length && (
-            <>
+    <section className="conversation" aria-label="Чат із журналом">
+      <div className="between chat-caption">
+        <span className="inline">
+          <Car size={17} />
+          {car.vehicle_name} {car.plate}
+        </span>
+        {question && (
+          <button className="plain" disabled={saving || busy} onClick={reset}>
+            <SquarePen />
+            Новий запит
+          </button>
+        )}
+      </div>
+      <Stack spacing={2} aria-live="polite">
+        {!question && !bank[0].length && (
+          <>
+            <div className="chat-intro">
+              <div className="ai-name">
+                <img src="./brand/mark.svg" alt="" />
+                Відмітка <small>· AI</small>
+              </div>
               <Typography>
                 Запитайте про витрати або додайте фото чеків, акт СТО та виписку
                 разом. Перевірте кожну чернетку перед збереженням.
@@ -402,276 +362,257 @@ function Chat({
                   </Button>
                 ))}
               </Stack>
-            </>
-          )}
-          {question && (
-            <Box
-              sx={{
-                alignSelf: "flex-end",
-                whiteSpace: "pre-wrap",
-                maxWidth: "94%",
-                p: 1.5,
-                bgcolor: "primary.main",
-                color: "white",
-                borderRadius: 2,
-                overflowWrap: "anywhere",
-              }}
-            >
-              {question}
-            </Box>
-          )}
-          {busy && (
-            <>
-              <LinearProgress />
-              <Typography>
-                {results ? "Перевіряю запис…" : "Шукаю в журналі…"}
-              </Typography>
-            </>
-          )}
-          {error && <Alert severity="error">{error}</Alert>}
-          {done && <Alert severity="success">{done}</Alert>}
-          {results && !item && (
-            <>
-              <Typography variant="caption" color="text.secondary">
-                {waiting
-                  ? "AI уточнює збіги. Запис можна обрати вже зараз."
-                  : local
-                    ? "Локальний пошук"
-                    : "AI уточнив результати пошуку · Codex"}
-              </Typography>
-              {summary && filter && (
-                <Box sx={{ borderRadius: 2, p: 2, bgcolor: "var(--tint)" }}>
-                  <Typography variant="body2">
+            </div>
+          </>
+        )}
+        {question && (
+          <Box
+            sx={{
+              alignSelf: "flex-end",
+              whiteSpace: "pre-wrap",
+              maxWidth: "94%",
+              p: 1.5,
+              bgcolor: "#e9eeff",
+              color: "text.primary",
+              borderRadius: 2,
+              overflowWrap: "anywhere",
+            }}
+          >
+            {question}
+          </Box>
+        )}
+        {busy && (
+          <>
+            <LinearProgress />
+            <Typography>
+              {results ? "Перевіряю запис…" : "Шукаю в журналі…"}
+            </Typography>
+          </>
+        )}
+        {error && <Alert severity="error">{error}</Alert>}
+        {done && <Alert severity="success">{done}</Alert>}
+        {results && !item && (
+          <>
+            <Typography variant="caption" color="text.secondary">
+              {waiting
+                ? "AI уточнює збіги. Запис можна обрати вже зараз."
+                : local
+                  ? "Локальний пошук"
+                  : "AI уточнив результати пошуку · Codex"}
+            </Typography>
+            {summary && filter && (
+              <Box sx={{ borderRadius: 2, p: 2, bgcolor: "var(--tint)" }}>
+                <Typography variant="body2">
+                  {
                     {
-                      {
-                        maintenance: "СТО та запчастини",
-                        fuel: "Пальне",
-                        all: "Усі категорії",
-                        visits: "Візити на СТО",
-                      }[filter.category]
-                    }
-                    {filter.query && filter.query !== "__unknown__"
-                      ? " · " + filter.query
-                      : ""}
-                  </Typography>
-                  <Typography variant="body2">
-                    {filter.start || filter.end
-                      ? (filter.start
-                          ? date(filter.start)
-                          : "Початок журналу") +
-                        " — " +
-                        (filter.end ? date(filter.end) : "сьогодні")
-                      : "Весь період"}
-                  </Typography>
-                  {filter.query === "__unknown__" ? (
-                    <Typography>Уточніть категорію або період.</Typography>
-                  ) : (
-                    <>
-                      <Typography variant="h5">
-                        {price(summary.total)}
-                      </Typography>
-                      <Typography variant="body2">
-                        Підтверджені записи · {summary.rows.length}
-                      </Typography>
-                      {!!(summary.omitted + summary.undated) && (
-                        <Typography variant="caption">
-                          Пропущено без точної дати · {summary.undated}. Без
-                          підтвердження або суми · {summary.omitted}.
-                        </Typography>
-                      )}
-                    </>
-                  )}
-                </Box>
-              )}
-              <Typography>
-                {summary
-                  ? "Записи в розрахунку"
-                  : filter?.order === "latest" && results.length
-                    ? "Найновіші збіги спочатку"
-                    : results.length
-                      ? "Який запис ви мали на увазі?"
-                      : waiting
-                        ? "Перевіряю опис на Samsung…"
-                        : "Збігів немає. Спробуйте вказати інше слово з назви або приблизну суму."}
-              </Typography>
-              {results.slice(0, limit).map((row) => (
-                <Button
-                  disabled={busy}
-                  key={row.id}
-                  variant="outlined"
-                  onClick={() => select(row)}
-                  sx={{
-                    justifyContent: "space-between",
-                    textAlign: "left",
-                    textTransform: "none",
-                    p: 1.5,
-                    gap: 1,
-                  }}
-                >
-                  <Box component="span" sx={{ overflowWrap: "anywhere" }}>
-                    {row.title}
-                    <Typography
-                      component="span"
-                      display="block"
-                      variant="caption"
-                      color="text.secondary"
-                    >
-                      {date(row.date)} · {row.category} · {row.source}
-                    </Typography>
-                  </Box>
-                  <span style={{ whiteSpace: "nowrap" }}>
-                    {price(row.paid)}
-                  </span>
-                </Button>
-              ))}
-              {results.length > limit && (
-                <Button onClick={() => more(limit + 5)}>Ще збіги</Button>
-              )}
-            </>
-          )}
-          {item && (
-            <>
-              <Box>
-                <Typography variant="h6" sx={{ overflowWrap: "anywhere" }}>
-                  {item.title}
+                      maintenance: "СТО та запчастини",
+                      fuel: "Пальне",
+                      all: "Усі категорії",
+                      visits: "Візити на СТО",
+                    }[filter.category]
+                  }
+                  {filter.query && filter.query !== "__unknown__"
+                    ? " · " + filter.query
+                    : ""}
                 </Typography>
                 <Typography variant="body2">
-                  {date(item.date)} · {item.category} · {item.source}
+                  {filter.start || filter.end
+                    ? (filter.start ? date(filter.start) : "Початок журналу") +
+                      " — " +
+                      (filter.end ? date(filter.end) : "сьогодні")
+                    : "Весь період"}
                 </Typography>
-              </Box>
-              <Typography>
-                Сума в журналі <strong>{price(item.paid)}</strong>
-              </Typography>
-              {filter?.action === "comment" ? (
-                <>
-                  <Typography variant="body2">
-                    Наявні коментарі залишаться без змін.
-                  </Typography>
-                  {item.comments.map((c, i) => (
-                    <Typography
-                      key={i}
-                      sx={{ overflowWrap: "anywhere" }}
-                      variant="body2"
-                    >
-                      {c}
-                    </Typography>
-                  ))}
-                  <TextField
-                    label="Новий коментар"
-                    multiline
-                    minRows={2}
-                    disabled={saving}
-                    value={comment}
-                    inputProps={{ maxLength: 1500 }}
-                    onChange={(e) => annotate(e.target.value)}
-                  />
-                  {item.comments.includes(comment.trim()) && (
-                    <Alert severity="warning">Такий коментар уже є.</Alert>
-                  )}
-                  <Button
-                    variant="contained"
-                    disabled={
-                      saving ||
-                      !comment.trim() ||
-                      item.comments.includes(comment.trim())
-                    }
-                    onClick={appendComment}
-                  >
-                    Підтвердити додавання коментаря
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <TextField
-                    disabled={saving}
-                    label="Нова сума, ₴"
-                    value={amount}
-                    inputProps={{ inputMode: "decimal", maxLength: 18 }}
-                    onChange={(e) => setAmount(e.target.value)}
-                    error={!!amount && !next}
-                    helperText={
-                      amount && !next
-                        ? "Введіть додатну суму з точністю до копійок."
-                        : undefined
-                    }
-                  />
-                  {next && (
-                    <Alert severity="info">
-                      {next === item.paid
-                        ? "Сума вже така сама."
-                        : price(item.paid) + " → " + price(next)}
-                    </Alert>
-                  )}
-                  {complicated ? (
+                {filter.query === "__unknown__" ? (
+                  <Typography>Уточніть категорію або період.</Typography>
+                ) : (
+                  <>
+                    <Typography variant="h5">{price(summary.total)}</Typography>
                     <Typography variant="body2">
-                      Перевірте пов’язані поля в редакторі перед збереженням.
+                      Підтверджені записи · {summary.rows.length}
                     </Typography>
-                  ) : (
-                    <Button
-                      variant="contained"
-                      disabled={!next || next === item.paid || saving}
-                      onClick={confirm}
-                    >
-                      Підтвердити зміну суми
-                    </Button>
-                  )}
-                </>
-              )}
+                    {!!(summary.omitted + summary.undated) && (
+                      <Typography variant="caption">
+                        Пропущено без точної дати · {summary.undated}. Без
+                        підтвердження або суми · {summary.omitted}.
+                      </Typography>
+                    )}
+                  </>
+                )}
+              </Box>
+            )}
+            <Typography>
+              {summary
+                ? "Записи в розрахунку"
+                : filter?.order === "latest" && results.length
+                  ? "Найновіші збіги спочатку"
+                  : results.length
+                    ? "Який запис ви мали на увазі?"
+                    : waiting
+                      ? "Перевіряю опис на Samsung…"
+                      : "Збігів немає. Спробуйте вказати інше слово з назви або приблизну суму."}
+            </Typography>
+            {results.slice(0, limit).map((row) => (
               <Button
-                disabled={saving}
-                variant={complicated ? "contained" : "outlined"}
-                onClick={() => edit(true)}
-              >
-                Відкрити редактор
-              </Button>
-              <Button
-                disabled={saving}
-                onClick={() => {
-                  pick(undefined);
-                  fail("");
+                disabled={busy}
+                key={row.id}
+                variant="outlined"
+                onClick={() => select(row)}
+                sx={{
+                  justifyContent: "space-between",
+                  textAlign: "left",
+                  textTransform: "none",
+                  p: 1.5,
+                  gap: 1,
                 }}
               >
-                Обрати інший запис
+                <Box component="span" sx={{ overflowWrap: "anywhere" }}>
+                  {row.title}
+                  <Typography
+                    component="span"
+                    display="block"
+                    variant="caption"
+                    color="text.secondary"
+                  >
+                    {date(row.date)} · {row.category} · {row.source}
+                  </Typography>
+                </Box>
+                <span style={{ whiteSpace: "nowrap" }}>{price(row.paid)}</span>
               </Button>
-            </>
-          )}
-          {!item && !done && !busy && (
-            <AIInbox
-              bank={bank}
-              payments={payments}
-              reload={reload}
-              car={car}
-              client={client}
-              save={save}
-              search={search}
-              bankPlan={async (msg) => {
-                const control = new AbortController();
-                const timer = setTimeout(() => control.abort(), 18000);
-                try {
-                  return plan(
-                    msg,
-                    await understand(client, msg, control.signal),
-                  );
-                } finally {
-                  clearTimeout(timer);
-                }
-              }}
-              text={text}
-              type={type}
-            />
-          )}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        {question && (
-          <Button disabled={saving || busy} onClick={reset}>
-            Новий запит
-          </Button>
+            ))}
+            {results.length > limit && (
+              <Button onClick={() => more(limit + 5)}>Ще збіги</Button>
+            )}
+          </>
         )}
-        <Button disabled={saving} onClick={close}>
-          Закрити
-        </Button>
-      </DialogActions>
-    </Dialog>
+        {item && (
+          <>
+            <Box>
+              <Typography variant="h6" sx={{ overflowWrap: "anywhere" }}>
+                {item.title}
+              </Typography>
+              <Typography variant="body2">
+                {date(item.date)} · {item.category} · {item.source}
+              </Typography>
+            </Box>
+            <Typography>
+              Сума в журналі <strong>{price(item.paid)}</strong>
+            </Typography>
+            {filter?.action === "comment" ? (
+              <>
+                <Typography variant="body2">
+                  Наявні коментарі залишаться без змін.
+                </Typography>
+                {item.comments.map((c, i) => (
+                  <Typography
+                    key={i}
+                    sx={{ overflowWrap: "anywhere" }}
+                    variant="body2"
+                  >
+                    {c}
+                  </Typography>
+                ))}
+                <TextField
+                  label="Новий коментар"
+                  multiline
+                  minRows={2}
+                  disabled={saving}
+                  value={comment}
+                  inputProps={{ maxLength: 1500 }}
+                  onChange={(e) => annotate(e.target.value)}
+                />
+                {item.comments.includes(comment.trim()) && (
+                  <Alert severity="warning">Такий коментар уже є.</Alert>
+                )}
+                <Button
+                  variant="contained"
+                  disabled={
+                    saving ||
+                    !comment.trim() ||
+                    item.comments.includes(comment.trim())
+                  }
+                  onClick={appendComment}
+                >
+                  Підтвердити додавання коментаря
+                </Button>
+              </>
+            ) : (
+              <>
+                <TextField
+                  disabled={saving}
+                  label="Нова сума, ₴"
+                  value={amount}
+                  inputProps={{ inputMode: "decimal", maxLength: 18 }}
+                  onChange={(e) => setAmount(e.target.value)}
+                  error={!!amount && !next}
+                  helperText={
+                    amount && !next
+                      ? "Введіть додатну суму з точністю до копійок."
+                      : undefined
+                  }
+                />
+                {next && (
+                  <Alert severity="info">
+                    {next === item.paid
+                      ? "Сума вже така сама."
+                      : price(item.paid) + " → " + price(next)}
+                  </Alert>
+                )}
+                {complicated ? (
+                  <Typography variant="body2">
+                    Перевірте пов’язані поля в редакторі перед збереженням.
+                  </Typography>
+                ) : (
+                  <Button
+                    variant="contained"
+                    disabled={!next || next === item.paid || saving}
+                    onClick={confirm}
+                  >
+                    Підтвердити зміну суми
+                  </Button>
+                )}
+              </>
+            )}
+            <Button
+              disabled={saving}
+              variant={complicated ? "contained" : "outlined"}
+              onClick={() => edit(true)}
+            >
+              Відкрити редактор
+            </Button>
+            <Button
+              disabled={saving}
+              onClick={() => {
+                pick(undefined);
+                fail("");
+              }}
+            >
+              Обрати інший запис
+            </Button>
+          </>
+        )}
+        {!item && !done && !busy && (
+          <AIInbox
+            bank={bank}
+            payments={payments}
+            reload={reload}
+            car={car}
+            client={client}
+            save={save}
+            search={search}
+            bankPlan={async (msg) => {
+              const control = new AbortController();
+              const timer = setTimeout(() => control.abort(), 18000);
+              try {
+                return plan(msg, await understand(client, msg, control.signal));
+              } finally {
+                clearTimeout(timer);
+              }
+            }}
+            text={text}
+            type={type}
+          />
+        )}
+      </Stack>
+    </section>
   );
 }

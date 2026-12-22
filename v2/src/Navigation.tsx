@@ -1,0 +1,234 @@
+import { useState } from "react";
+import {
+  Menu,
+  MenuItem,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  IconButton,
+  Tooltip,
+} from "@mui/material";
+import {
+  Car,
+  BookOpen,
+  Fuel,
+  Wrench,
+  Sparkles,
+  ArrowLeftRight,
+  UserRound,
+  ChevronsUpDown,
+  ChevronRight,
+  ChevronDown,
+  Plus,
+  Menu as More,
+  Layers,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Check,
+  X,
+} from "lucide-react";
+import type { Vehicle } from "./types";
+
+const links = [
+  ["Журнал витрат", "#expenses", BookOpen],
+  ["Пальне й пробіг", "#fuel", Fuel],
+  ["Обслуговування", "#service", Wrench],
+  ["Мої авто", "#cars", Car],
+  ["Про моє авто", "#overview", Car],
+  ["Чат із журналом", "#chat", Sparkles],
+  ["Імпорт і експорт", "#data", ArrowLeftRight],
+  ["Мій профіль", "#profile", UserRound],
+] as const;
+export const routes = links.map((x) => x[1] as string);
+export function Navigation({
+  tab,
+  active,
+  selected,
+  choose,
+  name,
+  add,
+  compact,
+  toggle,
+  chat,
+  thumbnail,
+}: {
+  tab: number;
+  active: Vehicle[];
+  selected?: Vehicle;
+  choose: (value: string) => void;
+  name: string;
+  add?: () => void;
+  compact: boolean;
+  toggle: () => void;
+  chat: boolean;
+  thumbnail: React.ReactNode;
+}) {
+  const [anchor, menu] = useState<HTMLElement | null>(null);
+  const [more, show] = useState(false);
+  const index = tab === -1 ? 7 : tab;
+  const title = index === 4 && !selected ? "Огляд авто" : links[index][0];
+  const label =
+    selected?.vehicle_name ?? (active.length ? "Усі авто" : "Мої авто");
+  const picker = (mobile = false) => (
+    <button
+      type="button"
+      className="vehicle-choice"
+      aria-expanded={!!anchor}
+      aria-haspopup="menu"
+      onClick={(e) => menu(e.currentTarget)}
+    >
+      {!mobile && (selected ? thumbnail : <Layers />)}
+      <span>
+        {label}
+        {!mobile && (
+          <small>
+            {selected?.plate || (!selected && active.length ? "Зведення" : "")}
+          </small>
+        )}
+      </span>
+      {mobile ? <ChevronDown size={16} /> : <ChevronsUpDown size={16} />}
+    </button>
+  );
+  function link(i: number, short?: string) {
+    const [caption, url, Icon] = links[i];
+    if (i === 5 && !chat) return null;
+    return (
+      <a
+        key={i}
+        href={url}
+        className="vlink"
+        aria-label={caption}
+        title={caption}
+        aria-current={i === index ? "page" : undefined}
+        onClick={() => show(false)}
+      >
+        <Icon />
+        <span>{short || caption}</span>
+      </a>
+    );
+  }
+  const plus = (
+    <button
+      type="button"
+      className="vadd"
+      aria-label="Додати запис"
+      disabled={!add}
+      onClick={add}
+    >
+      <Plus />
+      <span>Додати запис</span>
+    </button>
+  );
+  return (
+    <>
+      <aside className="side">
+        <a className="vlogo" href="#overview">
+          <img src="./brand/logo.svg" alt="Відмітка" />
+          <img src="./brand/mark.svg" alt="Відмітка" />
+        </a>
+        {picker()}
+        <nav aria-label="Навігація">
+          {[4, 0, 1, 2, 5].map((i) => link(i))}
+          <hr />
+          {link(3)}
+          {link(6)}
+        </nav>
+        <div className="base-nav">
+          <Tooltip title={compact ? "Розгорнути панель" : "Згорнути панель"}>
+            <IconButton
+              aria-label={compact ? "Розгорнути панель" : "Згорнути панель"}
+              onClick={toggle}
+            >
+              {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </IconButton>
+          </Tooltip>
+          <hr />
+          <a className="personal" href="#profile" aria-label="Мій профіль">
+            <b>
+              {name
+                .split(/\s+/)
+                .map((s) => s[0])
+                .slice(0, 2)
+                .join("")
+                .toUpperCase()}
+            </b>
+            <span>
+              {name}
+              <small>Мій профіль</small>
+            </span>
+            <ChevronRight />
+          </a>
+        </div>
+      </aside>
+      <div className="vtop">
+        <div className="vmob">
+          <img src="./brand/mark.svg" alt="Відмітка" />
+          {picker(true)}
+          <a href="#profile" aria-label="Мій профіль">
+            <UserRound size={21} />
+          </a>
+        </div>
+        <h1>{title}</h1>
+        {plus}
+      </div>
+      <nav className="dock" aria-label="Розділи">
+        {link(4, "Авто")}
+        {link(0, "Журнал")}
+        {plus}
+        {chat ? link(5, "Чат") : link(1, "Пальне")}
+        <button
+          className="vlink"
+          aria-current={
+            ![4, 0, chat ? 5 : 1].includes(index) ? "page" : undefined
+          }
+          onClick={() => show(true)}
+        >
+          <More />
+          <span>Ще</span>
+        </button>
+      </nav>
+      <Dialog open={more} onClose={() => show(false)} fullWidth>
+        <DialogTitle>
+          Розділи
+          <IconButton
+            aria-label="Закрити"
+            sx={{ float: "right" }}
+            onClick={() => show(false)}
+          >
+            <X />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent>{[1, 2, 3, 6, 7].map((i) => link(i))}</DialogContent>
+      </Dialog>
+      <Menu open={!!anchor} anchorEl={anchor} onClose={() => menu(null)}>
+        {[
+          ...(active.length > 1
+            ? [{ vehicle_id: "", vehicle_name: "Усі авто", plate: "" }]
+            : []),
+          ...active,
+        ].map((v) => (
+          <MenuItem
+            key={v.vehicle_id}
+            onClick={() => {
+              choose(v.vehicle_id);
+              menu(null);
+            }}
+          >
+            {v.vehicle_name}{" "}
+            {v.plate ||
+              (active.filter((o) => o.vehicle_name === v.vehicle_name).length >
+              1
+                ? v.vehicle_id.slice(0, 6)
+                : "")}{" "}
+            {(selected?.vehicle_id ?? "") === v.vehicle_id && (
+              <Check size={16} />
+            )}
+          </MenuItem>
+        ))}
+        <MenuItem component="a" href="#cars" onClick={() => menu(null)}>
+          Мої авто
+        </MenuItem>
+      </Menu>
+    </>
+  );
+}

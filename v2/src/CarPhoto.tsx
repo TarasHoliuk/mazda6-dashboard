@@ -1,4 +1,5 @@
-import { Car } from "lucide-react";
+import { generatePreview, type Description } from "./coverRequest";
+import { Car, Sparkles, Images } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -10,6 +11,9 @@ import {
   DialogTitle,
   IconButton,
   Tooltip,
+  Stack,
+  Typography,
+  TextField,
 } from "@mui/material";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Vehicle } from "./types";
@@ -96,7 +100,53 @@ function Cover({ mini, client, owner, car }: Props) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const open = !!draft || removing;
+  const [mode, modeTo] = useState<"pick" | "generate" | null>(null);
+  const [fields, update] = useState<Description>({
+    make: "",
+    model: "",
+    year: "",
+    body: "",
+    color: "",
+  });
+  const [running, run] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const open = !!draft || removing || !!mode;
+  function choose() {
+    setError("");
+    update({
+      make: car.make || "",
+      model: car.model || "",
+      year: car.year?.toString() || "",
+      color: "",
+      body: "",
+    });
+    modeTo("pick");
+  }
+  async function generate() {
+    if (!client || busy || pending.current) return;
+    const task = new AbortController();
+    pending.current = task;
+    run(true);
+    setError("");
+    try {
+      const file = await generatePreview(client, fields, task.signal);
+      const blob = await prepare(file);
+      if (!task.signal.aborted) setDraft(blob);
+    } catch (e) {
+      if (!task.signal.aborted)
+        setError(
+          e instanceof Error && /[а-яіїє]/i.test(e.message)
+            ? e.message
+            : "Не вдалося відкрити зображення.",
+        );
+    } finally {
+      if (pending.current === task) {
+        pending.current = null;
+        run(false);
+      }
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -163,12 +213,16 @@ function Cover({ mini, client, owner, car }: Props) {
     }
   }
   function close() {
+    pending.current?.abort();
+    pending.current = null;
+    run(false);
+    modeTo(null);
     setDraft(null);
     setRemoving(false);
     setError("");
   }
   async function save() {
-    if (busy || !open) return;
+    if (busy || (!draft && !removing)) return;
     setBusy(true);
     setError("");
     try {
@@ -237,10 +291,7 @@ function Cover({ mini, client, owner, car }: Props) {
           <Photo blob={photo} name={car.vehicle_name} />
           <div className="cover-actions">
             <Tooltip title="Замінити фото">
-              <IconButton
-                aria-label="Замінити фото"
-                onClick={() => input.current?.click()}
-              >
+              <IconButton aria-label="Замінити фото" onClick={choose}>
                 {camera}
               </IconButton>
             </Tooltip>
@@ -269,12 +320,12 @@ function Cover({ mini, client, owner, car }: Props) {
           </div>
         </div>
       ) : (
-        <Tooltip title="Вибрати JPEG, PNG або WebP">
+        <Tooltip title="Завантажити фото або згенерувати зображення">
           <Button
             className="cover-empty"
             aria-label="Додати фото"
             startIcon={camera}
-            onClick={() => input.current?.click()}
+            onClick={choose}
           >
             Додати фото
           </Button>
@@ -298,13 +349,93 @@ function Cover({ mini, client, owner, car }: Props) {
         aria-labelledby={`cover-${car.vehicle_id}`}
       >
         <DialogTitle id={`cover-${car.vehicle_id}`}>
-          {removing ? "Видалити фото?" : "Перегляд фото"}
+          {removing
+            ? "Видалити фото?"
+            : draft
+              ? "Перегляд фото"
+              : mode === "generate"
+                ? "Студійне зображення"
+                : "Фото автомобіля"}
         </DialogTitle>
         <DialogContent>
           {draft ? (
             <div className="cover-preview">
               <Photo blob={draft} name={car.vehicle_name} />
             </div>
+          ) : mode === "pick" ? (
+            <Stack spacing={1.5} sx={{ pt: 0.5 }}>
+              <Button
+                size="large"
+                variant="outlined"
+                startIcon={<Images />}
+                disabled={busy}
+                onClick={() => input.current?.click()}
+              >
+                Завантажити своє фото
+              </Button>
+              <Typography variant="caption">JPEG, PNG або WebP</Typography>
+              <Button
+                size="large"
+                variant="contained"
+                startIcon={<Sparkles />}
+                disabled={!client || busy}
+                onClick={() => {
+                  setError("");
+                  modeTo("generate");
+                }}
+              >
+                Згенерувати з AI
+              </Button>
+              <Typography variant="body2" color="text.secondary">
+                {client
+                  ? "Автомобіль на білому фоні, вигляд спереду й збоку. Ви побачите результат перед збереженням."
+                  : "Для генерації увійдіть у застосунок."}
+              </Typography>
+            </Stack>
+          ) : mode === "generate" ? (
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              {(
+                [
+                  ["make", "Марка", "Mazda"],
+                  ["model", "Модель", "6"],
+                  ["year", "Рік випуску", "2019"],
+                  ["body", "Кузов", "Седан, універсал, кросовер"],
+                  ["color", "Колір", "Червоний металік"],
+                ] as const
+              ).map(([key, label, placeholder]) => (
+                <TextField
+                  key={key}
+                  size="small"
+                  label={label}
+                  autoFocus={key === "color"}
+                  placeholder={placeholder}
+                  required={key !== "body"}
+                  disabled={running}
+                  value={fields[key]}
+                  inputProps={{
+                    maxLength: key === "year" ? 4 : 48,
+                    inputMode: key === "year" ? "numeric" : "text",
+                  }}
+                  onChange={(e) => update({ ...fields, [key]: e.target.value })}
+                />
+              ))}
+              <Typography variant="body2" color="text.secondary">
+                Для генерації передаємо AI лише ці поля. Паспорт авто залишиться
+                без змін.
+              </Typography>
+              {running && (
+                <Stack
+                  direction="row"
+                  gap={1}
+                  alignItems="center"
+                  role="status"
+                >
+                  <CircularProgress size={18} />
+                  Створюю зображення. Залиште вкладку відкритою до появи прев’ю.
+                  Це може тривати до трьох хвилин.
+                </Stack>
+              )}
+            </Stack>
           ) : (
             <p>
               Фото автомобіля «{car.vehicle_name}» буде видалено без можливості
@@ -313,18 +444,41 @@ function Cover({ mini, client, owner, car }: Props) {
           )}
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
+        <DialogActions sx={{ p: 2, flexWrap: "wrap", gap: 0.5 }}>
           <Button disabled={busy} color="inherit" onClick={close}>
             Скасувати
           </Button>
-          <Button
-            disabled={busy}
-            color={removing ? "error" : "primary"}
-            variant="contained"
-            onClick={save}
-          >
-            {removing ? "Видалити" : "Зберегти фото"}
-          </Button>
+          {mode === "generate" && draft && (
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setDraft(null);
+                setError("");
+              }}
+            >
+              Змінити опис
+            </Button>
+          )}
+          {mode === "generate" && !draft && (
+            <Button
+              variant="contained"
+              startIcon={<Sparkles />}
+              disabled={running || busy}
+              onClick={generate}
+            >
+              Згенерувати
+            </Button>
+          )}
+          {(removing || draft) && (
+            <Button
+              disabled={busy}
+              color={removing ? "error" : "primary"}
+              variant="contained"
+              onClick={save}
+            >
+              {removing ? "Видалити" : "Зберегти фото"}
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
     </div>

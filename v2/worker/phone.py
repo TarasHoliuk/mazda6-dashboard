@@ -79,6 +79,7 @@ def local_answer(job):
 
 def run():
     from providers import process_job
+    import cover
     import fcntl
     lock=config.open()
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -102,7 +103,10 @@ def run():
                 continue
             with wakeup.processing():
                 try:
-                    answer=process_job(job)
+                    if job['mode']=='chat' and job['text'].startswith(cover.PREFIX):
+                        answer=cover.deliver(c, job['id'], cover.generate(job['text']))
+                    else:
+                        answer=process_job(job)
                 except Exception:
                     answer={'error':'unavailable' if job['mode']=='chat' else 'unreadable'}
                 # Failure delivering a result must not invoke another provider.

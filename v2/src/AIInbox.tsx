@@ -2,9 +2,11 @@ import { SymbolTile } from "./Visuals";
 import { Pencil, X, Paperclip as Attach, FilePlus } from "lucide-react";
 import { ArrowUp, Paperclip } from "lucide-react";
 import { plan, type Plan } from "./chatSearch";
-import { selectDebits } from "./bank";
+import { selectDebits, mergeDebits, duplicateCheck } from "./bank";
 import {
   Table,
+  Checkbox,
+  DialogActions,
   TableBody,
   TableCell,
   TableContainer,
@@ -73,6 +75,7 @@ export default function AIInbox({
   bank,
   payments: paymentState,
   save,
+  saveBatch,
   search,
   bankPlan,
   text,
@@ -86,6 +89,7 @@ export default function AIInbox({
     React.Dispatch<React.SetStateAction<Record<string, string>>>,
   ];
   bank: [Debit[], React.Dispatch<React.SetStateAction<Debit[]>>];
+  saveBatch: (rows: Expense[]) => Promise<void>;
   save: (entry: Expense) => Promise<void>;
   bankPlan: (text: string) => Promise<Plan>;
   search: () => Promise<void>;
@@ -208,9 +212,49 @@ export default function AIInbox({
     if (!(id in links) && ![...matches.values()].includes(row))
       matches.set(id, row);
   const used = new Set(matches.values());
-  const candidatesBank = bankRows.filter(
-    (r) => !used.has(r) && (expanded || (r.category && !r.hidden)),
+  const [filter, filterBy] = useState("");
+  const [checked, check] = useState<string[]>([]);
+  const [reviewing, reviewBatch] = useState(false);
+  const duplicate = duplicateCheck(bankRows, car.ledger.items);
+  const available = bankRows.filter((r) => !used.has(r));
+  const suggested = available.filter((r) => r.category && !r.hidden);
+  const query = filter.toLowerCase().trim();
+  const candidatesBank = (expanded ? available : suggested).filter(
+    (r) =>
+      !query ||
+      [
+        r.name,
+        r.bank,
+        r.category,
+        r.date,
+        r.date.split("-").reverse().join("."),
+        r.paid.toFixed(2),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.replace(/(\d),(\d)/g, "$1.$2")),
   );
+  const eligible = (r: Debit) => !!r.category && !duplicate(r);
+  const chosen = available.filter((r) => checked.includes(r.id) && eligible(r));
+  const selectable = candidatesBank.filter(
+    (r) =>
+      eligible(r) && !r.suggested && r.category !== "За описом" && !r.hidden,
+  );
+  const batchSum =
+    chosen.reduce((sum, r) => sum + Math.round(r.paid * 100), 0) / 100;
+  function resetBankControls() {
+    check([]);
+    filterBy("");
+    more(15);
+    reviewBatch(false);
+  }
+  async function commitBatch() {
+    if (!chosen.length || chosen.length > 500 || waiting || !state) return;
+    const ids = new Set(chosen.map((r) => r.id));
+    await saveBatch(chosen.map(seedDebit));
+    setBank((prev) => prev.filter((r) => !ids.has(r.id)));
+    resetBankControls();
+  }
   const bankSeed = bankRows.find((r) => r.id === seed?.id);
   const removeRow = (id: string) =>
     setBank((prev) => prev.filter((r) => r.id !== id));
@@ -219,7 +263,7 @@ export default function AIInbox({
     return {
       ...job.result!,
       id: job.id,
-      ...(r ? { source: "Картка", date: r.date, paid: r.paid } : {}),
+      ...(r ? { source: r.bank || "Картка", date: r.date, paid: r.paid } : {}),
     };
   }
   function consume(jobId: string) {
@@ -242,10 +286,10 @@ export default function AIInbox({
       throw Error("Для фото прив’яжіть сервер.");
     if (files.filter(statement).length > 4)
       throw Error("Додайте до чотирьох виписок за раз.");
-    const rows: Debit[] = [];
+    let rows: Debit[] = [];
     for (const f of files.filter(statement)) {
       try {
-        rows.push(...(await readBank(f)));
+        rows = mergeDebits(rows, await readBank(f));
       } catch (e) {
         throw Error(
           f.name +
@@ -256,7 +300,7 @@ export default function AIInbox({
         );
       }
     }
-    if (rows.length + bankRows.length > 5000)
+    if (mergeDebits(bankRows, rows).length > 5000)
       throw Error("У чаті може бути до 5 000 списань. Зменште період виписки.");
     if (images.length) {
       const photos = [];
@@ -277,15 +321,8 @@ export default function AIInbox({
         ? await bankPlan(text)
         : plan(text);
     const picked = selectDebits(rows, text, period);
-    setBank((prev) => [
-      ...prev,
-      ...picked.filter(
-        (r) =>
-          !prev.some(
-            (x) => x.date === r.date && x.paid === r.paid && x.name === r.name,
-          ),
-      ),
-    ]);
+    setBank((prev) => mergeDebits(prev, picked));
+    resetBankControls();
     sentMessage({ text, names: files.map((f) => f.name) });
     expand(false);
     change([]);
@@ -302,11 +339,6 @@ export default function AIInbox({
     v == null
       ? "—"
       : v.toLocaleString("uk-UA", { minimumFractionDigits: 2 }) + " ₴";
-  const duplicate = (r: Debit) =>
-    car.ledger.items.some((x) => x.date === r.date && x.paid === r.paid) ||
-    bankRows.some(
-      (x) => x.id !== r.id && x.date === r.date && x.paid === r.paid,
-    );
   return (
     <>
       <Stack className="inbox" spacing={1.5}>
@@ -370,21 +402,147 @@ export default function AIInbox({
                     size="small"
                     onClick={() => {
                       expand(!expanded);
+                      filterBy("");
                       more(15);
                     }}
                   >
                     {expanded
                       ? "Лише авто"
-                      : "Усі списання (" + bankRows.length + ")"}
+                      : "Усі списання (" + available.length + ")"}
                   </Button>
                 )}
               </Stack>
               {!!bankRows.length && (
-                <Typography variant="caption">
-                  Звірте суми перед збереженням. Виписка доступна до оновлення
-                  сторінки.
-                </Typography>
+                <Stack spacing={1} sx={{ my: 1 }}>
+                  <Typography variant="body2">
+                    Можливі автовитрати · {suggested.length} з{" "}
+                    {available.length} списань ·{" "}
+                    {dateLabel(bankRows[bankRows.length - 1].date)} –{" "}
+                    {dateLabel(bankRows[0].date)}
+                  </Typography>
+                  <TextField
+                    size="small"
+                    type="search"
+                    label="Пошук у виписках"
+                    placeholder="Назва, банк, дата або сума"
+                    value={filter}
+                    onChange={(e) => {
+                      filterBy(e.target.value);
+                      more(15);
+                    }}
+                  />
+                  <Stack
+                    direction="row"
+                    flexWrap="wrap"
+                    gap={1}
+                    alignItems="center"
+                  >
+                    <Button
+                      size="small"
+                      disabled={busy || waiting || !state || !selectable.length}
+                      onClick={() =>
+                        check(
+                          [
+                            ...new Set([
+                              ...chosen.map((r) => r.id),
+                              ...selectable.map((r) => r.id),
+                            ]),
+                          ].slice(0, 500),
+                        )
+                      }
+                    >
+                      Вибрати без повторів ({Math.min(500, selectable.length)})
+                    </Button>
+                    {!!chosen.length && (
+                      <>
+                        <Button
+                          size="small"
+                          disabled={busy}
+                          color="inherit"
+                          onClick={() => check([])}
+                        >
+                          Зняти вибір
+                        </Button>
+                        <Button
+                          size="small"
+                          disabled={busy || waiting || !state}
+                          variant="contained"
+                          onClick={() => reviewBatch(true)}
+                        >
+                          Перевірити {chosen.length} · {money(batchSum)}
+                        </Button>
+                      </>
+                    )}
+                  </Stack>
+                  <Typography variant="caption">
+                    До 500 за раз. Сумнівні операції виберіть окремо. Можливі
+                    повтори звірте в редакторі. Виписка доступна до оновлення
+                    сторінки.
+                  </Typography>
+                </Stack>
               )}
+              <Dialog
+                fullWidth
+                maxWidth="sm"
+                open={reviewing}
+                onClose={busy ? undefined : () => reviewBatch(false)}
+              >
+                <DialogTitle>Імпорт у журнал · {car.vehicle_name}</DialogTitle>
+                <DialogContent dividers>
+                  <Typography variant="body2">
+                    Перевірте кожне списання. Покупки на АЗС будуть звичайними
+                    витратами без літрів пального.
+                  </Typography>
+                  {chosen.map((r) => (
+                    <Stack
+                      key={r.id}
+                      direction="row"
+                      gap={1}
+                      alignItems="center"
+                      sx={{
+                        py: 1,
+                        borderBottom: "1px solid",
+                        borderColor: "divider",
+                      }}
+                    >
+                      <Checkbox
+                        checked
+                        disabled={busy}
+                        inputProps={{ "aria-label": "Вилучити з імпорту" }}
+                        onChange={() =>
+                          check(checked.filter((id) => id !== r.id))
+                        }
+                      />
+                      <div
+                        style={{
+                          flex: 1,
+                          overflowWrap: "anywhere",
+                          minWidth: 0,
+                        }}
+                      >
+                        {r.name}
+                        <Typography display="block" variant="caption">
+                          {dateLabel(r.date)} · {r.category} {r.bank}
+                        </Typography>
+                      </div>
+                      <strong>{money(r.paid)}</strong>
+                    </Stack>
+                  ))}
+                  {error && <Alert severity="error">{error}</Alert>}
+                </DialogContent>
+                <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>
+                  <Button disabled={busy} onClick={() => reviewBatch(false)}>
+                    Назад
+                  </Button>
+                  <Button
+                    variant="contained"
+                    disabled={!chosen.length || waiting || busy || !state}
+                    onClick={() => act(commitBatch)}
+                  >
+                    Зберегти {chosen.length} · {money(batchSum)}
+                  </Button>
+                </DialogActions>
+              </Dialog>
               {waiting && (
                 <Alert severity="info">
                   Обробляю фото. Дочекайтеся звірки з випискою.
@@ -619,15 +777,39 @@ export default function AIInbox({
                       );
                     })}
                     {candidatesBank.slice(0, limit).map((r) => (
-                      <TableRow hover key={r.id}>
+                      <TableRow
+                        hover
+                        key={r.id}
+                        selected={checked.includes(r.id) && eligible(r)}
+                      >
                         <TableCell>
                           <div className="itemname">
-                            <SymbolTile kind="expense" />
+                            <Checkbox
+                              size="small"
+                              sx={{ p: 0.25 }}
+                              inputProps={{ "aria-label": "Вибрати " + r.name }}
+                              disabled={
+                                busy ||
+                                waiting ||
+                                !state ||
+                                !eligible(r) ||
+                                (!checked.includes(r.id) &&
+                                  chosen.length >= 500)
+                              }
+                              checked={checked.includes(r.id) && eligible(r)}
+                              onChange={(_, on) =>
+                                check(
+                                  on
+                                    ? [...checked, r.id]
+                                    : checked.filter((id) => id !== r.id),
+                                )
+                              }
+                            />
                             <div>
                               <strong>{r.name}</strong>
                               <Typography display="block" variant="caption">
                                 {dateLabel(r.date)} · {r.category || "Інше"} ·
-                                Виписка
+                                {r.bank || "Виписка"} {r.time}
                               </Typography>
                             </div>
                           </div>
@@ -642,7 +824,11 @@ export default function AIInbox({
                           {money(r.paid)}
                         </TableCell>
                         <TableCell>
-                          <span className="state info">З виписки</span>
+                          <span className="state info">
+                            {r.suggested || r.category === "За описом"
+                              ? "Уточнити"
+                              : "З виписки"}
+                          </span>
                         </TableCell>
                         <TableCell align="right">
                           <Button
@@ -672,8 +858,7 @@ export default function AIInbox({
               </TableContainer>
               {!candidatesBank.length && !jobs.length && (
                 <Typography>
-                  Явних автовитрат немає. Відкрийте всі списання для ручного
-                  вибору.
+                  Збігів немає. Змініть пошук або відкрийте всі списання.
                 </Typography>
               )}
               {candidatesBank.length > limit && (
@@ -686,6 +871,7 @@ export default function AIInbox({
                   disabled={busy || waiting}
                   onClick={() => {
                     if (confirm("Прибрати незбережені списання з чату?")) {
+                      resetBankControls();
                       setBank([]);
                       link({});
                     }

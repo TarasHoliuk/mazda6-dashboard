@@ -3,6 +3,9 @@ import type { Expense } from "./types.ts";
 
 export type Debit = {
   hidden?: boolean;
+  bank?: string;
+  time?: string;
+  suggested?: boolean;
   date: string;
   paid: number;
   name: string;
@@ -17,8 +20,9 @@ function day(value: string) {
   const d = new Date(iso + "T00:00:00Z");
   return Number.isFinite(+d) && d.toISOString().startsWith(iso) ? iso : "";
 }
-function category(s: string, mcc: string) {
+function category(s: string, mcc: string, group: string) {
   if (
+    /^азс$/iu.test(group) ||
     /^(5541|5542|5983)$/.test(mcc) ||
     /азс|окко|okko|укрнафта|ukrnafta|\bwog\b|socar|брсм|upg\b|палив|заправ/i.test(
       s,
@@ -27,19 +31,19 @@ function category(s: string, mcc: string) {
     return "АЗС";
   if (
     /^(753[1458]|553[123]|5511|5521)$/.test(mcc) ||
-    /авто(сервіс|запчас|ремонт|центр|шини|магазин)|шиномонт|(^|[\s.,])сто(\s|$)|\bbrs\b|брс(?:\s|$)|exist\.ua|автодок|запчаст|ремонт авто|auto parts|autoservice/i.test(
+    /авто(сервіс|запчас|ремонт|центр|шини|магазин)|шиномонт|(^|[\s.,])сто(\s|$)|\bbrs\b|брс(?:\s|$)|exist\.ua|автодок|запчаст|ремонт авто|auto parts|autoservice|stantsiia tekh obsl/i.test(
       s,
     )
   )
     return "Обслуговування";
   if (
     /^(7542|7523|4784|7549)$/.test(mcc) ||
-    /паркув|паркінг|парковк|parking|автомий|мийка|автоцивіл|каско|евакуатор|carwash|платна дорога/i.test(
+    /паркув|паркінг|парковк|parking|автомий|мийка|автоцивіл|каско|евакуатор|carwash|luxwash|паркомайдан|паркомат|parkovka|платна дорога/i.test(
       s,
     )
   )
     return "Автомобіль";
-  return "";
+  return /^авто$/iu.test(group) ? "Автомобіль" : "";
 }
 function debit(
   date: string,
@@ -47,6 +51,7 @@ function debit(
   amount: string,
   mcc: string,
   explicit = false,
+  group = "",
 ) {
   const n = amount
     .replace(/UAH|грн\.?|₴|\s/gi, "")
@@ -70,12 +75,13 @@ function debit(
     date,
     name: clean,
     paid: Math.abs(+n),
-    category: category(clean, mcc),
+    category: category(clean, mcc, group),
   };
 }
 export function table(rows: string[][]) {
   const out: Debit[] = [];
   let col: number[] = [];
+  let bank = "";
   for (const row of rows) {
     const find = (pattern: RegExp) =>
       row.findIndex((v) => pattern.test(v.trim()));
@@ -83,24 +89,43 @@ export function table(rows: string[][]) {
     if (when >= 0) {
       const spending = find(/^(дебет|витрат[аи]|списан|debit|сума списан)/i);
       const primary = find(/сума.*(карт|рахун|грн|uah)|account amount/i);
+      const amount =
+        spending >= 0
+          ? spending
+          : primary >= 0
+            ? primary
+            : find(/^(сума|amount)/i);
+      if (amount < 0) continue;
+      const mcc = find(/mcc|мсс/i);
+      const group = find(/^категорія$|^category$/i);
+      bank =
+        group >= 0 && find(/^картка$/i) >= 0
+          ? "ПриватБанк"
+          : mcc >= 0 && find(/кешбек/i) >= 0
+            ? "monobank"
+            : "";
+      // A card amount explicitly in UAH is already converted. The operation
+      // currency in the mono export refers to the next column.
+      const currency = find(/^(валюта (карт|рахун)|account currency)/i);
       col = [
         when,
         find(
           /^(опис|деталі|призначення|контрагент|мерчант|назва|description|merchant|операція)/i,
         ),
-        spending >= 0
-          ? spending
-          : primary >= 0
-            ? primary
-            : find(/^(сума|amount)/i),
-        find(/mcc|мсс/i),
+        amount,
+        mcc,
         spending,
-        find(/^(валюта (карт|рахун)|валюта$|currency)/i),
+        currency >= 0
+          ? currency
+          : /грн|uah|₴/i.test(row[amount])
+            ? -1
+            : find(/^(валюта$|currency$)/i),
+        group,
       ];
       continue;
     }
     if (!col.length) continue;
-    const [d, n, a, m, sp, c] = col;
+    const [d, n, a, m, sp, c, g] = col;
     if (c >= 0 && row[c] && !/^(uah|980|грн\.?|₴)$/i.test(row[c].trim()))
       continue;
     const item = debit(
@@ -109,8 +134,16 @@ export function table(rows: string[][]) {
       row[a] || "",
       row[m]?.trim() || "",
       sp >= 0,
+      row[g]?.trim() || "",
     );
-    if (item) out.push(item);
+    if (item)
+      out.push({
+        ...item,
+        bank,
+        time: row[d]?.match(/\b\d{2}:\d{2}(?::\d{2})?\b/)?.[0],
+        suggested:
+          !!item.category && !category(item.name, row[m]?.trim() || "", ""),
+      });
   }
   return out;
 }
@@ -181,7 +214,7 @@ export function seedDebit(row: Debit): Expense {
     date: row.date,
     title: row.name,
     category: row.category,
-    source: "Картка",
+    source: row.bank || "Картка",
     paid: row.paid,
     version: 0,
     comments: [],
@@ -191,7 +224,7 @@ export function seedDebit(row: Debit): Expense {
     liters: null,
     station: "",
     status: "Підтверджено",
-    note: "Виписка",
+    note: ["Виписка", row.bank, row.time].filter(Boolean).join(" · "),
   };
 }
 
@@ -202,6 +235,7 @@ export function selectDebits(
   period: { start: string; end: string; query: string },
 ) {
   const lower = text.toLowerCase();
+  const words = new Set(lower.split(/[^\p{L}\d]+/u));
   const only =
     /(?:лише|тільки)\s+(заправ|азс|пальн|палив|сто|ремонт|сервіс)/u.exec(
       lower,
@@ -212,8 +246,17 @@ export function selectDebits(
     const mentioned =
       label
         .split(/[^\p{L}\d]+/u)
-        .some((w) => w.length >= 4 && lower.includes(w)) ||
-      (custom.length > 2 && label.includes(custom));
+        .some(
+          (w) =>
+            w.length >= 4 &&
+            words.has(w) &&
+            !/^(авто|витрати|послуги|оплата|автомобіль|картки|платіж|переказ|отримувач|покупка|автоплатіж|операція|гривень|через|інші|товари|місто|україна|банку|рахунок)$/u.test(
+              w,
+            ),
+        ) ||
+      (custom.length > 2 &&
+        !/^(авто|автомобіль|витрати)$/u.test(custom) &&
+        label.includes(custom));
     const outside =
       (period.start && r.date < period.start) ||
       (period.end && r.date > period.end);
@@ -227,4 +270,36 @@ export function selectDebits(
       category: r.category || (mentioned ? "За описом" : ""),
     };
   });
+}
+
+// Keep the largest multiplicity for identical rows in overlapping exports.
+// Two equal purchases in one file are still two transactions.
+export function mergeDebits(current: Debit[], incoming: Debit[]) {
+  const key = (r: Debit) =>
+    JSON.stringify([r.bank, r.date, r.time, r.paid, r.name]);
+  const counts = new Map<string, number>();
+  for (const r of current) counts.set(key(r), (counts.get(key(r)) || 0) + 1);
+  const merged = [...current];
+  for (const r of incoming) {
+    const k = key(r),
+      left = counts.get(k) || 0;
+    if (left) counts.set(k, left - 1);
+    else merged.push(r);
+  }
+  return merged.sort((a, b) =>
+    (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")),
+  );
+}
+
+export function duplicateCheck(rows: Debit[], ledger: Expense[]) {
+  const key = (v: { date: string; paid: number | null }) =>
+    v.date + "|" + Math.round((v.paid ?? 0) * 100);
+  const seen = new Set(ledger.map(key)),
+    repeats = new Set<string>();
+  for (const r of rows) {
+    const k = key(r);
+    if (seen.has(k)) repeats.add(k);
+    seen.add(k);
+  }
+  return (r: Debit) => repeats.has(key(r));
 }

@@ -1,3 +1,4 @@
+import { CodeXml, UserRound } from "lucide-react";
 import { useState } from "react";
 import {
   Alert,
@@ -40,12 +41,10 @@ export function Login({
   const enabled = available(settings);
   return (
     <Paper className="login">
-      <div className="dial" aria-hidden="true">
-        <i />
-      </div>
+      <img className="login-logo" src="./brand/logo.svg" alt="Відмітка" />
       <Stack spacing={2.5}>
         <Typography component="h2" variant="h3">
-          Бортовий журнал
+          Увійдіть у бортовий журнал
         </Typography>
         <p>Витрати, заправки й обслуговування вашого авто.</p>
         {!configured || !enabled.length ? (
@@ -55,6 +54,7 @@ export function Login({
             {enabled.map((provider, i) => (
               <Button
                 key={provider}
+                startIcon={provider === "github" ? <CodeXml /> : <UserRound />}
                 variant={i ? "outlined" : "contained"}
                 disabled={busy}
                 onClick={() => authorize(provider)}

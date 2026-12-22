@@ -1,3 +1,14 @@
+import { Navigation, routes } from "./Navigation";
+import CarPhoto from "./CarPhoto";
+import { CarForm, lastReading } from "./Cars";
+import {
+  Gauge,
+  SquarePen,
+  IdCard,
+  ArrowRight,
+  FileUp,
+  FileDown,
+} from "lucide-react";
 import Assistant from "./Assistant";
 
 import Integrations, { finishIntegration } from "./Integrations";
@@ -11,12 +22,6 @@ import {
   Button,
   Container,
   CssBaseline,
-  IconButton,
-  Tab,
-  type TabProps,
-  Tooltip,
-  Tabs,
-  useMediaQuery,
   ThemeProvider,
   createTheme,
 } from "@mui/material";
@@ -29,22 +34,17 @@ import {
   type AuthSettings,
 } from "./Account";
 import type { Expense, Vehicle } from "./types";
-import Cars, { ImportButton } from "./Cars";
+import Cars from "./Cars";
 import { removeCover } from "./CarPhoto";
 import ImportDialog from "./ImportDialog";
 import { Snackbar } from "@mui/material";
 import ExportDialog from "./ExportDialog";
 import "./style.css";
 
-const sections = ["Витрати", "Пальне", "ТО", "Мої авто"];
-const routes = ["#expenses", "#fuel", "#service", "#cars"];
 function currentTab() {
-  return location.hash === "#profile"
-    ? -1
-    : Math.max(0, routes.indexOf(location.hash));
-}
-function openTab(index: number) {
-  location.hash = routes[index];
+  if (location.hash === "#profile") return -1;
+  const i = routes.indexOf(location.hash);
+  return i < 0 ? 4 : i;
 }
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -243,6 +243,12 @@ function App() {
     <Garage
       key={account}
       owner={account}
+      name={String(
+        session?.user.user_metadata?.full_name ||
+          session?.user.user_metadata?.name ||
+          session?.user.email?.split("@")[0] ||
+          "Профіль",
+      )}
       tab={tab}
       panel={
         <Profile
@@ -257,43 +263,28 @@ function App() {
     />
   ) : (
     <Container maxWidth="lg" className="welcome">
-      <header>
-        <Brand />
-      </header>
       {alert}
       <Login {...authProps} configured={!!client} />
     </Container>
   );
 }
 
-function NavigationTab({ showTip, ...props }: TabProps & { showTip: boolean }) {
-  return (
-    <Tooltip title={showTip ? props["aria-label"] : ""} placement="right">
-      <Tab {...props} />
-    </Tooltip>
-  );
-}
-function Brand() {
-  return (
-    <a className="brand" href="#expenses" aria-label="Відмітка — Витрати">
-      <span className="mark" aria-hidden="true" />
-      <h1>Відмітка</h1>
-    </a>
-  );
-}
 function Garage({
+  name,
   owner,
   tab,
   panel,
   alert,
 }: {
   owner: string;
+  name: string;
   tab: number;
   panel: React.ReactNode;
   alert: React.ReactNode;
 }) {
   const profile = tab === -1;
-  const desktop = useMediaQuery("(min-width:1120px)");
+  const [passport, editCar] = useState(false);
+  const [quick, preset] = useState<Expense["kind"]>("expense");
   const [compact, setCompact] = useState(() => {
     try {
       return localStorage.getItem("probih.compact") === "1";
@@ -309,7 +300,7 @@ function Garage({
       /* Storage may be disabled. */
     }
   }
-  const toggleLabel = compact ? "Розгорнути панель" : "Згорнути панель";
+
   const [cars, setCars] = useState<Vehicle[] | null>(null);
   const [selected, select] = useState("");
   const [error, setError] = useState("");
@@ -574,65 +565,153 @@ function Garage({
       setSaving(false);
     }
   }
+  const one = fleet.length === 1;
+  const canChat = !!client && !!journal && !demo;
+  const last = one ? lastReading(car) : undefined;
+  const start = (kind: Expense["kind"] = "expense") => {
+    preset(kind);
+    setAdd((n) => n + 1);
+  };
+  const cover = (mini = false) =>
+    one ? (
+      <CarPhoto
+        mini={mini}
+        client={demo ? null : client}
+        owner={owner}
+        car={car}
+      />
+    ) : null;
   return (
-    <Container
-      maxWidth="lg"
-      className={compact && desktop ? "garage compact" : "garage"}
-    >
-      <header>
-        <Brand />
-
-        {desktop && (
-          <Tooltip title={toggleLabel} placement="right">
-            <IconButton
-              className="toggle-nav"
-              aria-label={toggleLabel}
-              aria-expanded={!compact}
-              aria-controls="journal-nav"
-              onClick={toggleNav}
-            >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  d="M3 6h18M3 12h18M3 18h18"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </IconButton>
-          </Tooltip>
-        )}
-        <nav id="journal-nav" className="journal-nav" aria-label="Навігація">
-          <Tabs
-            value={profile ? false : tab}
-            onChange={(_, index) => openTab(index)}
-            orientation={desktop ? "vertical" : "horizontal"}
-            aria-label="Розділи журналу"
+    <div className={"workspace" + (compact ? " compressed" : "")}>
+      <Navigation
+        name={name}
+        tab={tab}
+        active={active}
+        selected={one ? car : undefined}
+        choose={(id) => {
+          select(id);
+          if (profile || tab === 3) location.hash = "#overview";
+        }}
+        compact={compact}
+        toggle={toggleNav}
+        chat={canChat}
+        thumbnail={cover(true)}
+        add={car && !error && !saving ? () => start() : undefined}
+      />
+      <div className="content">
+        {alert}
+        {profile && panel}
+        {orphan && (
+          <Alert
+            severity="warning"
+            action={<Button onClick={() => cleanup(orphan)}>Повторити</Button>}
           >
-            {sections.map((label) => (
-              <NavigationTab
-                showTip={desktop && compact}
-                key={label}
-                label={<span>{label}</span>}
-                aria-label={label}
+            Авто видалено. Не вдалося видалити його фото.
+          </Alert>
+        )}
+        <Snackbar
+          message={message}
+          open={!!message}
+          autoHideDuration={4500}
+          onClose={() => setMessage("")}
+        />
+        {importing && cars && (
+          <ImportDialog
+            cars={cars}
+            selected={importing.id}
+            locked={importing.locked}
+            journal={journal}
+            save={importRecords}
+            close={() => setImport(null)}
+          />
+        )}
+        {profile && (!car || error) ? null : error ? (
+          <Alert
+            severity="error"
+            action={<Button onClick={() => load()}>Повторити</Button>}
+          >
+            {error}
+          </Alert>
+        ) : !cars ? (
+          <p role="status">Завантаження журналу…</p>
+        ) : (
+          <>
+            {(tab === 3 || (!profile && !car)) && (
+              <Cars
+                cars={cars}
+                save={saveVehicle}
+                client={client}
+                owner={owner}
+                onImport={(v) => setImport({ id: v.vehicle_id, locked: true })}
+                remove={removeVehicle}
+                onExport={(c) => setExport(c.vehicle_id)}
               />
-            ))}
-          </Tabs>
-        </nav>
-        <div className="actions">
-          {client &&
-            journal &&
-            !demo &&
-            !profile &&
-            !error &&
-            fleet.length === 1 && (
+            )}
+            {exporting && (
+              <ExportDialog
+                car={exporting}
+                journal={journal}
+                close={() => setExport("")}
+              />
+            )}
+            {tab === 4 && one && (
+              <section className="hero surface">
+                {cover()}
+                <div className="identity">
+                  <div className="inline">
+                    <h2>{car.vehicle_name}</h2>
+                    {car.plate && <b className="plate">{car.plate}</b>}
+                  </div>
+                  <p>
+                    {[car.year, car.tank_l && "Бак " + car.tank_l + " л"]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  <button
+                    className="outline"
+                    aria-label="Паспорт авто"
+                    onClick={() => editCar(true)}
+                  >
+                    <IdCard />
+                    <span>Паспорт авто</span>
+                  </button>
+                </div>
+                <div className="odometer">
+                  <small>
+                    <Gauge /> Поточний пробіг
+                  </small>
+                  <strong>
+                    {last ? (
+                      <>
+                        {last.km.toLocaleString("uk-UA")} <em>км</em>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </strong>
+                  <small>
+                    {last
+                      ? "Оновлено " + last.date.split("-").reverse().join(".")
+                      : "Немає показників"}
+                  </small>
+                  <button className="plain" onClick={() => start("mileage")}>
+                    <SquarePen />
+                    Оновити пробіг
+                  </button>
+                </div>
+              </section>
+            )}
+            {passport && one && (
+              <CarForm
+                car={car}
+                save={saveVehicle}
+                close={() => editCar(false)}
+              />
+            )}
+            {canChat && one && client && journal && (
               <Assistant
-                key={"chat-" + car.vehicle_id}
+                active={tab === 5}
+                key={car.vehicle_id}
                 reload={() => load(true)}
                 client={client}
                 journal={journal}
@@ -640,165 +719,73 @@ function Garage({
                 save={(e) => mutate(e)}
               />
             )}
-          {!!cars?.length && !error && (
-            <ImportButton
-              onClick={() =>
-                setImport({
-                  id: car?.vehicle_id ?? cars[0].vehicle_id,
-                  locked: false,
-                })
-              }
-            />
-          )}
-          {car && !error && (
-            <Tooltip title="Додати запис">
-              <IconButton
-                aria-label="Додати запис"
-                className="add-event"
-                onClick={() => {
-                  if (profile || tab === 3) openTab(0);
-                  setAdd((n) => n + 1);
-                }}
-                disabled={saving}
-              >
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  aria-hidden="true"
+            {tab === 5 && car && !canChat && (
+              <section className="surface">Чат доступний після входу.</section>
+            )}
+            {tab === 5 && canChat && car && !one && (
+              <section className="surface">
+                <h2>Виберіть авто для чату</h2>
+                {active.map((c) => (
+                  <Button
+                    key={c.vehicle_id}
+                    onClick={() => select(c.vehicle_id)}
+                  >
+                    {c.vehicle_name} {c.plate}
+                  </Button>
+                ))}
+              </section>
+            )}
+            {tab === 6 && car && (
+              <section className="surface exchange">
+                <h2>Дані журналу</h2>
+                <p>
+                  Переносьте записи у CSV або JSON. Для звірки виписки з чеками
+                  скористайтеся чатом із журналом.
+                </p>
+                <button
+                  className="vlink"
+                  onClick={() =>
+                    setImport({ id: car.vehicle_id, locked: false })
+                  }
                 >
-                  <path d="M12 4v16M4 12h16" />
-                </svg>
-              </IconButton>
-            </Tooltip>
-          )}
-          <Tooltip title="Профіль" placement={desktop ? "right" : "bottom"}>
-            <Button
-              className="profile"
-              href="#profile"
-              aria-label="Профіль"
-              aria-current={profile ? "page" : undefined}
-              disabled={saving}
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 21v-1a8 6 0 0 1 16 0v1" />
-              </svg>
-              <span>Профіль</span>
-            </Button>
-          </Tooltip>
-        </div>
-        <div className="fleet-links" aria-label="Активні авто">
-          {active.length > 1 && (
-            <button aria-pressed={!chosen} onClick={() => select("")}>
-              Усі авто
-            </button>
-          )}
-          {active.map((v) => (
-            <button
-              key={v.vehicle_id}
-              aria-label={v.vehicle_name + (v.plate ? " " + v.plate : "")}
-              aria-pressed={fleet.length === 1 && fleet[0] === v}
-              onClick={() => {
-                select(v.vehicle_id);
-                if (profile || tab === 3) openTab(0);
-              }}
-            >
-              {v.vehicle_name}
-              {active.filter((o) => o.vehicle_name === v.vehicle_name).length >
-              1
-                ? " · " + (v.plate || v.vehicle_id.slice(0, 6))
-                : ""}
-            </button>
-          ))}
-          {cars && !active.length && <a href="#cars">Немає активних авто</a>}
-        </div>
-      </header>
-      {alert}
-      {profile && panel}
-      {orphan && (
-        <Alert
-          severity="warning"
-          action={<Button onClick={() => cleanup(orphan)}>Повторити</Button>}
-        >
-          Авто видалено. Не вдалося видалити його фото.
-        </Alert>
-      )}
-      <Snackbar
-        message={message}
-        open={!!message}
-        autoHideDuration={4500}
-        onClose={() => setMessage("")}
-      />
-      {importing && cars && (
-        <ImportDialog
-          cars={cars}
-          selected={importing.id}
-          locked={importing.locked}
-          journal={journal}
-          save={importRecords}
-          close={() => setImport(null)}
-        />
-      )}
-      {profile && (!car || error) ? null : error ? (
-        <Alert
-          severity="error"
-          action={<Button onClick={() => load()}>Повторити</Button>}
-        >
-          {error}
-        </Alert>
-      ) : !cars ? (
-        <p role="status">Завантаження журналу…</p>
-      ) : (
-        <>
-          {(tab === 3 || (!profile && !car)) && (
-            <Cars
-              cars={cars}
-              save={saveVehicle}
-              client={client}
-              owner={owner}
-              onImport={(v) => setImport({ id: v.vehicle_id, locked: true })}
-              remove={removeVehicle}
-              onExport={(c) => setExport(c.vehicle_id)}
-            />
-          )}
-          {exporting && (
-            <ExportDialog
-              car={exporting}
-              journal={journal}
-              close={() => setExport("")}
-            />
-          )}
-          {car && (
-            <div hidden={tab === 3 || profile}>
-              <Dashboard
-                key={JSON.stringify(fleet.map((c) => c.vehicle_id))}
-                fleet={fleet}
-                tab={tab === 3 ? -1 : tab}
-                journal={journal}
-                revision={revision}
-                refresh={() => void load()}
-                addRequest={add}
-                onWrite={(event) => mutate(event)}
-                onDelete={(event) => mutate(event, true)}
-              />
-            </div>
-          )}
-        </>
-      )}
-    </Container>
+                  <FileUp />
+                  Імпортувати записи <ArrowRight />
+                </button>
+                {fleet.map((c) => (
+                  <button
+                    key={c.vehicle_id}
+                    className="vlink"
+                    onClick={() => setExport(c.vehicle_id)}
+                  >
+                    <FileDown />
+                    Експортувати · {c.vehicle_name} {c.plate}
+                    <ArrowRight />
+                  </button>
+                ))}
+              </section>
+            )}
+            {car && (
+              <div hidden={tab === 3 || tab > 4 || profile}>
+                <Dashboard
+                  key={JSON.stringify(fleet.map((c) => c.vehicle_id))}
+                  fleet={fleet}
+                  tab={tab === 4 ? 0 : tab >= 0 && tab <= 2 ? tab : -1}
+                  overview={tab === 4}
+                  quick={quick}
+                  start={start}
+                  journal={journal}
+                  revision={revision}
+                  refresh={() => void load()}
+                  addRequest={add}
+                  onWrite={(event) => mutate(event)}
+                  onDelete={(event) => mutate(event, true)}
+                />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -826,13 +813,14 @@ const theme = createTheme({
     },
   },
   palette: {
-    primary: { main: "#264dcc" },
+    text: { primary: "#131d32", secondary: "#606d83" },
+    primary: { main: "#304ffe" },
     secondary: { main: "#3854ac" },
     background: { default: "#f5f7fb", paper: "#ffffff" },
   },
   shape: { borderRadius: 9 },
   typography: {
-    fontFamily: '"Manrope Variable", system-ui, sans-serif',
+    fontFamily: '"Inter Variable", system-ui, sans-serif',
     button: { textTransform: "none", fontWeight: 700 },
   },
 });

@@ -1,16 +1,22 @@
+import { Menu, MenuItem } from "@mui/material";
+import {
+  ChevronRight,
+  Paperclip,
+  MessageSquare,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import {
   Alert,
   Tabs,
   Tab,
-  Badge,
   Button,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
   IconButton,
-  Tooltip,
 } from "@mui/material";
 import type { Expense } from "./types";
 
@@ -22,84 +28,75 @@ export function RowActions({
   item: Expense;
   onAction: (action: Action) => void;
 }) {
-  const actions: [Action, string, string][] = [
-    [
-      "comment",
-      "Коментар",
-      "M20 14a3 3 0 0 1-3 3H9l-5 4V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z M8 9h8 M8 12.5h5",
-    ],
-    ["edit", "Редагувати", "M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4"],
-    [
-      "delete",
-      "Видалити",
-      "M3 6h18 M9 6V3h6v3 M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14 M10 10v7 M14 10v7",
-    ],
-  ];
+  const [anchor, open] = useState<HTMLElement | null>(null);
+  const count = item.photoCount ?? 0;
+  const hasComment = !!item.comments?.length;
+  const hasDetails = hasComment || item.photoCount !== 0;
+  const caption = count
+    ? (hasComment ? "Коментар і фото" : "Фото") + " (" + count + ")"
+    : "Коментар";
   return (
-    <>
-      {actions.map(([action, label, path]) => {
-        const count = action === "comment" ? item.photoCount : 0;
-        const disabled =
-          action === "comment" && !item.comments.length && count === 0;
-        const caption = count
-          ? (item.comments.length ? "Коментар і фото" : "Фото") +
-            " (" +
-            count +
-            ")"
-          : label;
-        return (
-          <td key={action} className="action-cell">
-            <Tooltip title={disabled ? "Немає коментаря чи фото" : caption}>
-              <span style={{ display: "inline-flex" }}>
-                <IconButton
-                  aria-label={caption + " — " + item.title}
-                  disabled={disabled}
-                  className={"row-" + action}
-                  size="small"
-                  onClick={() => onAction(action)}
-                >
-                  <Badge
-                    badgeContent={count}
-                    color="primary"
-                    sx={{
-                      "& .MuiBadge-badge": {
-                        minWidth: 15,
-                        height: 15,
-                        fontSize: 10,
-                        p: 0,
-                      },
-                    }}
-                  >
-                    <svg
-                      width="19"
-                      height="19"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path
-                        d={
-                          count
-                            ? "M3 5h18v14H3z M3 16l6-6 5 5 3-3 4 4 M16 9h.01"
-                            : path
-                        }
-                      />
-                    </svg>
-                  </Badge>
-                </IconButton>
-              </span>
-            </Tooltip>
-          </td>
-        );
-      })}
-    </>
+    <td className="actions-cell">
+      <div>
+        {hasDetails && (
+          <IconButton
+            size="small"
+            aria-label={caption + " — " + item.title}
+            onClick={() => onAction("comment")}
+          >
+            {count ? (
+              <>
+                <Paperclip />
+                {count}
+              </>
+            ) : (
+              <MessageSquare />
+            )}
+          </IconButton>
+        )}
+        <IconButton
+          aria-label={"Дії — " + item.title}
+          aria-expanded={!!anchor}
+          onClick={(e) => open(e.currentTarget)}
+        >
+          <ChevronRight />
+        </IconButton>
+      </div>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => open(null)}>
+        <MenuItem
+          onClick={() => {
+            open(null);
+            onAction("edit");
+          }}
+        >
+          <Pencil />
+          Редагувати
+        </MenuItem>
+        {hasDetails && (
+          <MenuItem
+            onClick={() => {
+              open(null);
+              onAction("comment");
+            }}
+          >
+            <Paperclip />
+            {caption}
+          </MenuItem>
+        )}
+        <MenuItem
+          sx={{ color: "error.main" }}
+          onClick={() => {
+            open(null);
+            onAction("delete");
+          }}
+        >
+          <Trash2 />
+          Видалити
+        </MenuItem>
+      </Menu>
+    </td>
   );
 }
-
 export function RecordDialog({
   photos,
   item,

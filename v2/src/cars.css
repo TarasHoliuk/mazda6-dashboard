@@ -114,36 +114,3 @@
     gap: 20px;
   }
 }
-
-.garage header :is(.import-events, .add-event).MuiIconButton-root {
-  color: #e3edff;
-  background: #223653;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-}
-.garage header :is(.import-events, .add-event).MuiIconButton-root:hover {
-  background: #324e79;
-}
-.car-tile .car-row:last-child {
-  gap: 6px;
-}
-.car-tile .car-row:last-child .MuiButton-root {
-  padding-inline: 10px;
-}
-@media (max-width: 380px) {
-  .garage header .actions {
-    gap: 4px;
-  }
-  .garage header .MuiIconButton-root.import-events,
-  .garage header .MuiIconButton-root.add-event {
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-  }
-}
-@media (max-width: 403px) {
-  .garage header:has(.actions > [aria-label="Чат із журналом"]) .brand h1 {
-    display: none;
-  }
-}

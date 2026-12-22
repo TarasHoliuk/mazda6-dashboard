@@ -1,3 +1,6 @@
+import { SymbolTile } from "./Visuals";
+import { Pencil, X, Paperclip as Attach, FilePlus } from "lucide-react";
+import { ArrowUp, Paperclip } from "lucide-react";
 import { plan, type Plan } from "./chatSearch";
 import { selectDebits } from "./bank";
 import {
@@ -91,6 +94,7 @@ export default function AIInbox({
 }) {
   const [state, set] = useState<Status>(),
     [pair, code] = useState("");
+  const [sent, sentMessage] = useState<{ text: string; names: string[] }>();
   const [files, choose] = useState<File[]>([]);
   const [error, fail] = useState(""),
     [busy, lock] = useState(false),
@@ -282,6 +286,7 @@ export default function AIInbox({
           ),
       ),
     ]);
+    sentMessage({ text, names: files.map((f) => f.name) });
     expand(false);
     change([]);
     type("");
@@ -291,6 +296,8 @@ export default function AIInbox({
     ? "AI-сервер на зв’язку"
     : "AI-сервер тимчасово недоступний. Фото залишаться в черзі.";
   const hasRows = jobs.length + bankRows.length > 0;
+  const dateLabel = (s?: string) =>
+    s?.match(/^\d{4}-\d{2}-\d{2}$/) ? s.split("-").reverse().join(".") : s;
   const money = (v?: number | null) =>
     v == null
       ? "—"
@@ -302,7 +309,22 @@ export default function AIInbox({
     );
   return (
     <>
-      <Stack spacing={1.5}>
+      <Stack className="inbox" spacing={1.5}>
+        {state?.paired && (
+          <Tooltip title={status}>
+            <span className="presence" data-online={state.online} tabIndex={0}>
+              ● {state.online ? "На зв’язку" : "Поза мережею"}
+            </span>
+          </Tooltip>
+        )}
+        {sent && hasRows && (
+          <div className="sent">
+            {sent.names.map((f, i) => (
+              <Chip key={i} label={f} size="small" />
+            ))}
+            <div>{sent.text}</div>
+          </div>
+        )}
         {error && <Alert severity="warning">{error}</Alert>}
         {state && !state.paired && (
           <Stack direction="row">
@@ -328,272 +350,355 @@ export default function AIInbox({
           </Stack>
         )}
         {hasRows && (
-          <>
-            <Stack
-              direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              flexWrap="wrap"
-            >
-              <Typography variant="subtitle1" fontWeight={700}>
-                На перевірку · {jobs.length + candidatesBank.length}
-              </Typography>
+          <div className="draft-message">
+            <div className="ai-name">
+              <img src="./brand/mark.svg" alt="" />
+              Відмітка <small>· AI</small>
+            </div>
+            <div className="drafts surface">
+              <Stack
+                direction="row"
+                alignItems="center"
+                justifyContent="space-between"
+                flexWrap="wrap"
+              >
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Чернетки · {jobs.length + candidatesBank.length}
+                </Typography>
+                {!!bankRows.length && (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      expand(!expanded);
+                      more(15);
+                    }}
+                  >
+                    {expanded
+                      ? "Лише авто"
+                      : "Усі списання (" + bankRows.length + ")"}
+                  </Button>
+                )}
+              </Stack>
               {!!bankRows.length && (
-                <Button
-                  size="small"
-                  onClick={() => {
-                    expand(!expanded);
-                    more(15);
-                  }}
-                >
-                  {expanded
-                    ? "Лише авто"
-                    : "Усі списання (" + bankRows.length + ")"}
-                </Button>
+                <Typography variant="caption">
+                  Звірте суми перед збереженням. Виписка доступна до оновлення
+                  сторінки.
+                </Typography>
               )}
-            </Stack>
-            {!!bankRows.length && (
-              <Typography variant="caption">
-                Виписка зберігається до оновлення сторінки. Автовитрати
-                позначено за описом і MCC. Збіги за датою та сумою об’єднано для
-                перевірки.
-              </Typography>
-            )}
-            {waiting && (
-              <Alert severity="info">
-                Обробляю фото. Дочекайтеся звірки з випискою.
-              </Alert>
-            )}
-            <TableContainer
-              sx={{
-                border: "1px solid",
-                borderColor: "divider",
-                borderRadius: 2,
-                maxHeight: 370,
-                "& td, & th": {
-                  px: { xs: 0.75, sm: 1.5 },
-                  overflowWrap: "anywhere",
-                },
-                "& td:nth-of-type(2)": { whiteSpace: "nowrap" },
-                "& td:last-child": { width: { xs: 95, sm: 160 } },
-                "& td button": {
-                  fontSize: { xs: 11, sm: 13 },
-                  textTransform: "none",
-                  minWidth: 0,
-                },
-              }}
-            >
-              <Table stickyHeader size="small" aria-label="Чернетки витрат">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Дата й операція</TableCell>
-                    <TableCell align="right">Сума</TableCell>
-                    <TableCell align="right">Дії</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {jobs.map((job) => {
-                    const r = matches.get(job.id),
-                      d = job.draft,
-                      v = job.result;
-                    const title =
-                      d?.service ||
-                      d?.station ||
-                      d?.title ||
-                      v?.visit?.service ||
-                      v?.station ||
-                      v?.title ||
-                      sources[job.mode];
-                    const payments = bankRows.filter(
-                      (x) =>
-                        x === r ||
-                        (!used.has(x) &&
-                          (x.date === v?.date ||
-                            x.paid === v?.paid ||
-                            x.category)),
-                    );
-                    return (
-                      <TableRow key={job.id} hover>
-                        <TableCell>
-                          <strong>{title}</strong>
-                          <Typography display="block" variant="caption">
-                            {d?.date || v?.date || r?.date} ·{" "}
-                            {labels[job.state]}{" "}
-                            {v?.pages?.length
-                              ? " · Фото " + v.pages.join(", ")
-                              : ""}
-                          </Typography>
-                          {r && (
-                            <Typography
-                              display="block"
-                              variant="caption"
-                              color="success.main"
-                            >
-                              Виписка · {r.name} · {money(r.paid)}
-                            </Typography>
-                          )}
-                          {v && payments.length > 0 && !d && (
-                            <TextField
-                              size="small"
-                              select
-                              fullWidth
-                              label="Платіж"
-                              sx={{ mt: 1, minWidth: 135, maxWidth: 265 }}
-                              slotProps={{
-                                select: { native: true },
-                                inputLabel: { shrink: true },
-                              }}
-                              value={r?.id ?? ""}
-                              onChange={(e) =>
-                                link({ ...links, [job.id]: e.target.value })
+              {waiting && (
+                <Alert severity="info">
+                  Обробляю фото. Дочекайтеся звірки з випискою.
+                </Alert>
+              )}
+              <TableContainer
+                sx={{
+                  border: "1px solid",
+                  borderColor: "divider",
+                  borderRadius: 2,
+                  maxHeight: 370,
+                  "& td, & th": {
+                    px: { xs: 0.75, sm: 1.5 },
+                    overflowWrap: "anywhere",
+                  },
+                  "& td:nth-of-type(2)": { whiteSpace: "nowrap" },
+
+                  "& td button": {
+                    fontSize: { xs: 11, sm: 13 },
+                    textTransform: "none",
+                    minWidth: 0,
+                  },
+                }}
+              >
+                <Table stickyHeader size="small" aria-label="Чернетки витрат">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Запис</TableCell>
+                      <TableCell align="right">За документом</TableCell>
+                      <TableCell align="right">Списання</TableCell>
+                      <TableCell>Звірка</TableCell>
+                      <TableCell align="right">Дії</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {jobs.map((job) => {
+                      const r = matches.get(job.id),
+                        d = job.draft,
+                        v = job.result;
+                      const title =
+                        d?.service ||
+                        d?.station ||
+                        d?.title ||
+                        v?.visit?.service ||
+                        v?.station ||
+                        v?.title ||
+                        sources[job.mode];
+                      const payments = bankRows.filter(
+                        (x) =>
+                          x === r ||
+                          (!used.has(x) &&
+                            (x.date === v?.date ||
+                              x.paid === v?.paid ||
+                              x.category)),
+                      );
+                      const delta =
+                        r && v && v.paid != null
+                          ? Math.abs(
+                              Math.round(v.paid * 100) -
+                                Math.round(r.paid * 100),
+                            ) / 100
+                          : null;
+                      const mismatch = !!(
+                        r &&
+                        v &&
+                        (delta || (v.date && r.date !== v.date))
+                      );
+                      return (
+                        <TableRow key={job.id} hover>
+                          <TableCell>
+                            <div className="itemname">
+                              <SymbolTile kind={v?.kind ?? "expense"} />
+                              <div>
+                                <strong>{title}</strong>
+                                <Typography display="block" variant="caption">
+                                  {[
+                                    dateLabel(d?.date || v?.date || r?.date),
+                                    v?.pages?.length
+                                      ? "Фото " + v.pages.join(", ")
+                                      : labels[job.state],
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </Typography>
+                              </div>
+                            </div>
+                            {v && payments.length > 0 && !d && (
+                              <details className="payment">
+                                <summary>
+                                  {r ? "Виписка · " + r.name : "Звірити платіж"}
+                                </summary>
+                                <TextField
+                                  size="small"
+                                  select
+                                  fullWidth
+                                  label="Платіж"
+                                  sx={{ mt: 1, minWidth: 135, maxWidth: 265 }}
+                                  slotProps={{
+                                    select: { native: true },
+                                    inputLabel: { shrink: true },
+                                  }}
+                                  value={r?.id ?? ""}
+                                  onChange={(e) =>
+                                    link({ ...links, [job.id]: e.target.value })
+                                  }
+                                >
+                                  <option value="">Без виписки</option>
+                                  {payments.map((x) => (
+                                    <option key={x.id} value={x.id}>
+                                      {x.date} · {money(x.paid)} · {x.name}
+                                    </option>
+                                  ))}
+                                </TextField>
+                              </details>
+                            )}
+                            {r &&
+                              v &&
+                              ((v.paid != null && v.paid !== r.paid) ||
+                                (v.date && v.date !== r.date)) && (
+                                <Typography
+                                  color="warning.main"
+                                  variant="caption"
+                                  display="block"
+                                >
+                                  Є розбіжність. Для нового запису візьмемо дату
+                                  й суму з виписки.
+                                </Typography>
+                              )}
+                          </TableCell>
+                          <TableCell align="right">
+                            {d ? d.paid + " ₴" : money(v?.paid)}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            className={mismatch ? "diff" : "matched"}
+                          >
+                            {money(r?.paid)}
+                          </TableCell>
+                          <TableCell>
+                            <span
+                              className={
+                                "state " +
+                                (mismatch
+                                  ? "pending"
+                                  : !r || !v?.date || delta === null
+                                    ? "info"
+                                    : "")
                               }
                             >
-                              <option value="">Без виписки</option>
-                              {payments.map((x) => (
-                                <option key={x.id} value={x.id}>
-                                  {x.date} · {money(x.paid)} · {x.name}
-                                </option>
-                              ))}
-                            </TextField>
-                          )}
-                          {r &&
-                            v &&
-                            ((v.paid != null && v.paid !== r.paid) ||
-                              (v.date && v.date !== r.date)) && (
-                              <Typography
-                                color="warning.main"
-                                variant="caption"
-                                display="block"
-                              >
-                                Є розбіжність. Для нового запису візьмемо дату й
-                                суму з виписки.
-                              </Typography>
-                            )}
-                        </TableCell>
-                        <TableCell align="right">
-                          {d ? d.paid + " ₴" : money(v?.paid ?? r?.paid)}
-                        </TableCell>
-                        <TableCell align="right">
-                          {(job.state === "review" ||
-                            job.state === "failed") && (
-                            <>
-                              <Button
-                                size="small"
-                                disabled={busy}
-                                onClick={() => review(job)}
-                              >
-                                {suggestAttach(job)
-                                  ? "Звірити наявний запис"
-                                  : "Редагувати"}
-                              </Button>
-                              {!job.attach && v && job.state === "review" && (
+                              {mismatch
+                                ? delta
+                                  ? "Різниця " + money(delta)
+                                  : "Інша дата"
+                                : r && v?.date && delta === 0
+                                  ? "Збігається"
+                                  : job.state === "review"
+                                    ? "Звірити"
+                                    : labels[job.state]}
+                            </span>
+                          </TableCell>
+                          <TableCell align="right">
+                            {(job.state === "review" ||
+                              job.state === "failed") && (
+                              <>
                                 <Button
                                   size="small"
                                   disabled={busy}
-                                  onClick={() =>
+                                  title={
                                     suggestAttach(job)
-                                      ? edit(merged(job))
-                                      : pick(job)
+                                      ? "Звірити наявний запис"
+                                      : "Редагувати"
                                   }
+                                  aria-label={
+                                    suggestAttach(job)
+                                      ? "Звірити наявний запис"
+                                      : "Редагувати"
+                                  }
+                                  onClick={() => review(job)}
                                 >
-                                  {suggestAttach(job)
-                                    ? "Створити окремий запис"
-                                    : "Прикріпити"}
+                                  {suggestAttach(job) ? <Attach /> : <Pencil />}
                                 </Button>
-                              )}
-                            </>
-                          )}
-                          <Button
-                            color="inherit"
-                            size="small"
-                            disabled={busy}
-                            onClick={() =>
-                              act(async () => {
-                                if (
-                                  confirm(
-                                    "Відхилити чернетку й видалити її фото?",
+                                {!job.attach && v && job.state === "review" && (
+                                  <Button
+                                    size="small"
+                                    disabled={busy}
+                                    aria-label={
+                                      suggestAttach(job)
+                                        ? "Створити окремий запис"
+                                        : "Прикріпити"
+                                    }
+                                    title={
+                                      suggestAttach(job)
+                                        ? "Створити окремий запис"
+                                        : "Прикріпити"
+                                    }
+                                    onClick={() =>
+                                      suggestAttach(job)
+                                        ? edit(merged(job))
+                                        : pick(job)
+                                    }
+                                  >
+                                    {suggestAttach(job) ? (
+                                      <FilePlus />
+                                    ) : (
+                                      <Attach />
+                                    )}
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                            <Button
+                              color="inherit"
+                              title="Відхилити"
+                              aria-label="Відхилити"
+                              size="small"
+                              disabled={busy}
+                              onClick={() =>
+                                act(async () => {
+                                  if (
+                                    confirm(
+                                      "Відхилити чернетку й видалити її фото?",
+                                    )
                                   )
-                                )
-                                  await rpc("cancel", { j: job.id });
-                              })
-                            }
+                                    await rpc("cancel", { j: job.id });
+                                })
+                              }
+                            >
+                              <X />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    {candidatesBank.slice(0, limit).map((r) => (
+                      <TableRow hover key={r.id}>
+                        <TableCell>
+                          <div className="itemname">
+                            <SymbolTile kind="expense" />
+                            <div>
+                              <strong>{r.name}</strong>
+                              <Typography display="block" variant="caption">
+                                {dateLabel(r.date)} · {r.category || "Інше"} ·
+                                Виписка
+                              </Typography>
+                            </div>
+                          </div>
+                          {duplicate(r) && (
+                            <Typography color="warning.main" variant="caption">
+                              Можливий повтор
+                            </Typography>
+                          )}
+                        </TableCell>
+                        <TableCell align="right">—</TableCell>
+                        <TableCell align="right" className="matched">
+                          {money(r.paid)}
+                        </TableCell>
+                        <TableCell>
+                          <span className="state info">З виписки</span>
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button
+                            size="small"
+                            disabled={busy || waiting || !state}
+                            title="Редагувати"
+                            aria-label="Редагувати"
+                            onClick={() => edit(seedDebit(r))}
                           >
-                            Відхилити
+                            <Pencil />
+                          </Button>
+                          <Button
+                            size="small"
+                            disabled={busy || waiting}
+                            color="inherit"
+                            title="Пропустити"
+                            aria-label="Пропустити"
+                            onClick={() => removeRow(r.id)}
+                          >
+                            <X />
                           </Button>
                         </TableCell>
                       </TableRow>
-                    );
-                  })}
-                  {candidatesBank.slice(0, limit).map((r) => (
-                    <TableRow hover key={r.id}>
-                      <TableCell>
-                        <strong>{r.name}</strong>
-                        <Typography display="block" variant="caption">
-                          {r.date} · {r.category || "Інше"} · Виписка
-                        </Typography>
-                        {duplicate(r) && (
-                          <Typography color="warning.main" variant="caption">
-                            Можливий повтор
-                          </Typography>
-                        )}
-                      </TableCell>
-                      <TableCell align="right">{money(r.paid)}</TableCell>
-                      <TableCell align="right">
-                        <Button
-                          size="small"
-                          disabled={busy || waiting || !state}
-                          onClick={() => edit(seedDebit(r))}
-                        >
-                          Редагувати
-                        </Button>
-                        <Button
-                          size="small"
-                          disabled={busy || waiting}
-                          color="inherit"
-                          onClick={() => removeRow(r.id)}
-                        >
-                          Пропустити
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-            {!candidatesBank.length && !jobs.length && (
-              <Typography>
-                Явних автовитрат немає. Відкрийте всі списання для ручного
-                вибору.
-              </Typography>
-            )}
-            {candidatesBank.length > limit && (
-              <Button onClick={() => more(limit + 25)}>Показати ще</Button>
-            )}
-            {!!bankRows.length && (
-              <Button
-                color="inherit"
-                size="small"
-                disabled={busy || waiting}
-                onClick={() => {
-                  if (confirm("Прибрати незбережені списання з чату?")) {
-                    setBank([]);
-                    link({});
-                  }
-                }}
-              >
-                Прибрати виписку
-              </Button>
-            )}
-          </>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+              {!candidatesBank.length && !jobs.length && (
+                <Typography>
+                  Явних автовитрат немає. Відкрийте всі списання для ручного
+                  вибору.
+                </Typography>
+              )}
+              {candidatesBank.length > limit && (
+                <Button onClick={() => more(limit + 25)}>Показати ще</Button>
+              )}
+              {!!bankRows.length && (
+                <Button
+                  color="inherit"
+                  size="small"
+                  disabled={busy || waiting}
+                  onClick={() => {
+                    if (confirm("Прибрати незбережені списання з чату?")) {
+                      setBank([]);
+                      link({});
+                    }
+                  }}
+                >
+                  Прибрати виписку
+                </Button>
+              )}
+            </div>
+          </div>
         )}
         <Stack
-          spacing={1}
-          sx={{
-            p: 1.5,
-            border: "1px solid",
-            borderColor: "divider",
-            borderRadius: 2,
-          }}
+          className="composer"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -603,12 +708,10 @@ export default function AIInbox({
           <TextField
             fullWidth
             multiline
-            autoFocus
-            minRows={2}
+            minRows={1}
             maxRows={5}
-            label="Повідомлення"
-            placeholder="Звір акт СТО з випискою та знайди інші витрати на авто"
-            inputProps={{ maxLength: 600 }}
+            placeholder="Напишіть або додайте чек…"
+            inputProps={{ maxLength: 600, "aria-label": "Повідомлення" }}
             value={text}
             disabled={busy}
             onChange={(e) => {
@@ -637,38 +740,14 @@ export default function AIInbox({
               />
             ))}
           </Stack>
-          <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
-            {state?.paired && (
-              <Tooltip title={status}>
-                <span
-                  tabIndex={0}
-                  aria-label={status}
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: "50%",
-                    background: state.online ? "#169749" : "#d23939",
-                  }}
-                />
-              </Tooltip>
-            )}
+          <div className="compose-actions">
             <Button
               component="label"
+              aria-label="Додати файли"
+              title="Додати файли"
               disabled={busy}
-              startIcon={
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                >
-                  <path d="m20 12-8.5 8.5a6 6 0 0 1-8.5-8.5l10-10a4 4 0 0 1 5.7 5.7l-9.8 9.8a2 2 0 0 1-2.8-2.8L15 6" />
-                </svg>
-              }
             >
-              Додати файли
+              <Paperclip size={19} />
               <input
                 hidden
                 multiple
@@ -681,14 +760,14 @@ export default function AIInbox({
               />
             </Button>
             <Button
-              sx={{ ml: "auto" }}
+              aria-label="Надіслати"
               variant="contained"
               disabled={busy || (!files.length && !text.trim())}
               onClick={() => act(send)}
             >
-              {busy ? "Обробка…" : "Надіслати"}
+              {busy ? "…" : <ArrowUp size={20} />}
             </Button>
-          </Stack>
+          </div>
           <Typography variant="caption" color="text.secondary">
             До 8 фото · Виписка CSV, XLSX або текстовий PDF. Фото й текст запиту
             отримує OpenAI. Файли виписок обробляються у браузері.

@@ -32,7 +32,7 @@ type Props = {
   onExport: (car: Vehicle) => void;
 };
 
-function lastReading(car: Vehicle) {
+export function lastReading(car: Vehicle) {
   let last: { date: string; km: number } | undefined;
   for (const { date, odometer_km: km } of car.ledger.items) {
     if (km == null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
@@ -59,7 +59,7 @@ function Reading({ car }: { car: Vehicle }) {
   );
 }
 
-function CarForm({
+export function CarForm({
   car,
   save,
   close,
@@ -400,7 +400,7 @@ export default function Cars({
   return (
     <section className="car-section" aria-labelledby="cars-title">
       <div className="car-row">
-        <h2 id="cars-title">Мої авто</h2>
+        <h2 id="cars-title">Гараж · {cars.length}</h2>
         <Button
           variant="contained"
           onClick={() =>

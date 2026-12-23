@@ -2,6 +2,8 @@
 import json
 import os
 from pathlib import Path
+import select
+import socket
 import subprocess
 import sys
 import threading
@@ -12,6 +14,47 @@ from urllib.parse import urlencode
 TOPIC = 'realtime:vidmitka-queue-v1'
 
 
+def elapsed():
+    # Android's MONOTONIC clock pauses in suspend. BOOTTIME counts sleep too.
+    return time.clock_gettime(time.CLOCK_BOOTTIME) if hasattr(time, 'CLOCK_BOOTTIME') else time.monotonic()
+
+
+def wait_elapsed(seconds, reader=None):
+    """Wait until data or a deadline. No ALARM clock: never wake a suspended CPU."""
+    readers = [] if reader is None else [reader]
+    if seconds <= 0:
+        return bool(reader is not None and select.select(readers, [], [], 0)[0])
+    if hasattr(os, 'timerfd_create') and hasattr(time, 'CLOCK_BOOTTIME'):
+        try:
+            fd = os.timerfd_create(time.CLOCK_BOOTTIME)
+            try:
+                os.timerfd_settime(fd, initial=seconds)
+                ready, _, _ = select.select([fd, *readers], [], [])
+                return reader in ready
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
+    return bool(select.select(readers, [], [], seconds)[0])
+
+
+class QueueSignal:
+    def __init__(self):
+        self.reader, self.writer = socket.socketpair()
+        self.writer.setblocking(False)
+        self.reader.setblocking(False)
+
+    def set(self):
+        try:
+            self.writer.send(b'1')
+        except BlockingIOError:
+            pass  # A wake is already pending.
+
+    def wait(self, seconds):
+        if wait_elapsed(seconds, self.reader):
+            self.reader.recv(65536)
+
+
 def listen(config, signal, ready=None):
     sys.path.insert(0, str(Path.home()/'.vidmitka-codex/ws17'))
     try:
@@ -20,7 +63,7 @@ def listen(config, signal, ready=None):
         return
     url = config['url'].replace('https://', 'wss://') + '/realtime/v1/websocket?'
     url += urlencode({'apikey':config['key'], 'vsn':'1.0.0'})
-    last = 0
+    last = -3
     backoff = 5
     while True:
         ws = None
@@ -30,17 +73,18 @@ def listen(config, signal, ready=None):
                 ws.send(json.dumps(dict(topic=topic,event=event,payload=payload,ref=str(ref))))
             send(TOPIC,'phx_join',{'config':{'broadcast':{'self':False,'ack':False},
                  'presence':{'enabled':False},'postgres_changes':[], 'private':False}},1)
-            beat = time.monotonic()
+            beat = elapsed()
             ref = 1
             waiting = False
             while True:
-                if time.monotonic()-beat>=20:
+                if not ws.sock.pending() and not wait_elapsed(20 - (elapsed()-beat), ws.sock):
                     if waiting:
                         break
                     ref += 1
                     send('phoenix','heartbeat',{},ref)
                     waiting = True
-                    beat = time.monotonic()
+                    beat = elapsed()
+                    continue
                 try:
                     msg=json.loads(ws.recv())
                 except websocket.WebSocketTimeoutException:
@@ -52,23 +96,26 @@ def listen(config, signal, ready=None):
                 if event=='phx_reply' and msg.get('ref')==str(ref):
                     waiting=False
                     backoff=5
+                    if ref == 1:
+                        # A broadcast could have been lost during reconnection.
+                        signal.set()
                     if ready: ready.set()
                 if (event=='broadcast' and msg.get('topic')==TOPIC and
-                    payload.get('event')=='check' and time.monotonic()-last>=3):
-                    last=time.monotonic()
+                    payload.get('event')=='check' and elapsed()-last>=3):
+                    last=elapsed()
                     signal.set()
         except Exception:
             pass
         finally:
             if ws:
                 ws.shutdown()
-        time.sleep(backoff)
-        backoff=min(120,backoff*2)
+        wait_elapsed(backoff)
+        backoff=min(30,backoff*2)
 
 
 def start(config):
     prepare()
-    signal=threading.Event()
+    signal=QueueSignal()
     threading.Thread(target=listen,args=(config,signal),daemon=True).start()
     return signal
 

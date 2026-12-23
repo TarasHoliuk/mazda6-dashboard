@@ -93,6 +93,20 @@ def generate(message):
                 pass
 
 
+def started(config, job_id):
+    # UX hint only. No parameters, keys or queue authorization on this topic.
+    import urllib.request
+    notice = dict(topic='cover-'+str(uuid.UUID(job_id)),event='started',private=False,payload={})
+    req = urllib.request.Request(config['url']+'/realtime/v1/api/broadcast',
+        data=json.dumps(dict(messages=[notice])).encode(),
+        headers={'apikey':config['key'],'Content-Type':'application/json'})
+    try:
+        with urllib.request.urlopen(req,timeout=3):
+            pass
+    except OSError:
+        pass
+
+
 def deliver(config, job_id, preview):
     """Only encrypted bytes use Realtime. Return the key via the paired, single-use RPC."""
     import urllib.request

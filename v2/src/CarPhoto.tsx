@@ -1,4 +1,8 @@
-import { generatePreview, type Description } from "./coverRequest";
+import {
+  generatePreview,
+  type Description,
+  type PreviewStage,
+} from "./coverRequest";
 import { Car, Sparkles, Images } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -109,6 +113,7 @@ function Cover({ mini, client, owner, car }: Props) {
     color: "",
   });
   const [running, run] = useState(false);
+  const [stage, stageTo] = useState<PreviewStage>("connecting");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const open = !!draft || removing || !!mode;
@@ -127,10 +132,11 @@ function Cover({ mini, client, owner, car }: Props) {
     if (!client || busy || pending.current) return;
     const task = new AbortController();
     pending.current = task;
+    stageTo("connecting");
     run(true);
     setError("");
     try {
-      const file = await generatePreview(client, fields, task.signal);
+      const file = await generatePreview(client, fields, task.signal, stageTo);
       const blob = await prepare(file);
       if (!task.signal.aborted) setDraft(blob);
     } catch (e) {
@@ -431,8 +437,20 @@ function Cover({ mini, client, owner, car }: Props) {
                   role="status"
                 >
                   <CircularProgress size={18} />
-                  Створюю зображення. Залиште вкладку відкритою до появи прев’ю.
-                  Це може тривати до трьох хвилин.
+                  <span aria-live="polite">
+                    {
+                      {
+                        connecting: "Підключаюся до каналу прев’ю…",
+                        waking: "Буджу AI-сервер. Чекаю на відповідь Samsung…",
+                        queued:
+                          "Запит у черзі. Чекаю на підтвердження від Samsung…",
+                        generating:
+                          "Samsung прийняв запит. Створюю зображення…",
+                        receiving: "Отримую зображення…",
+                      }[stage]
+                    }{" "}
+                    Залиште вкладку відкритою до появи прев’ю.
+                  </span>
                 </Stack>
               )}
             </Stack>

@@ -77,6 +77,18 @@ def local_answer(job):
     return answer
 
 
+def log_state(stage, code=''):
+    # Bounded, local diagnostics. No owner, job IDs, prompts, URLs or response bodies.
+    try:
+        path=Path.home()/'.vidmitka-codex'/'queue.log'
+        if path.exists() and path.stat().st_size>16000:
+            path.replace(path.with_suffix('.previous'))
+        with path.open('a') as f:
+            print(time.strftime('%Y-%m-%dT%H:%M:%S%z'),stage,code,file=f)
+    except OSError:
+        pass
+
+
 def run():
     from providers import process_job
     import cover
@@ -93,29 +105,49 @@ def run():
     wakeup.recover()
     signal=wakeup.start(c)
     delay=5
+    previous=0
+    log_state('start')
     while True:
         try:
+            phase='poll'
             job=rpc("assistant_work")
+            now=wakeup.elapsed()
+            if not previous or now-previous>60 or delay>5:
+                log_state('online',round(now-previous) if previous else 0)
+            previous=now
             delay=5
             if not job:
                 signal.wait(25)
-                signal.clear()
                 continue
+            phase='acquire'
             with wakeup.processing():
                 try:
                     if job['mode']=='chat' and job['text'].startswith(cover.PREFIX):
-                        answer=cover.deliver(c, job['id'], cover.generate(job['text']))
+                        phase='generate'
+                        log_state('cover-start')
+                        cover.started(c,job['id'])
+                        preview=cover.generate(job['text'])
+                        phase='preview'
+                        answer=cover.deliver(c,job['id'],preview)
+                        del preview
+                        log_state('preview-sent')
                     else:
+                        phase='process'
                         answer=process_job(job)
-                except Exception:
+                except Exception as error:
+                    log_state(phase+'-error',getattr(error,'code',type(error).__name__))
                     answer={'error':'unavailable' if job['mode']=='chat' else 'unreadable'}
                 # Failure delivering a result must not invoke another provider.
                 endpoint='assistant_work' if job['mode']=='chat' else 'ai_work'
+                phase='reply'
                 rpc(endpoint,j=job['id'],ticket=job['ticket'],answer=answer)
+                if job['mode']=='chat' and job['text'].startswith(cover.PREFIX):
+                    log_state('cover-reply',round(wakeup.elapsed()-now))
                 del job,answer
-        except Exception:
-            time.sleep(delay)
-            delay=min(delay*2,120)
+        except Exception as error:
+            log_state(phase+'-error',getattr(error,'code',type(error).__name__))
+            signal.wait(delay)
+            delay=min(delay*2,30)
 
 if __name__=='__main__':
     if len(sys.argv)==4 and sys.argv[1]=='setup':setup(*sys.argv[2:])

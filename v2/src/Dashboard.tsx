@@ -1136,14 +1136,30 @@ export default function Dashboard({
             attachments={
               dialog.action === "edit" &&
               journal && (
-                <DocumentManager
-                  key={dialog.item.id}
-                  car={car.vehicle_id}
-                  item={dialog.item.id}
-                  count={dialog.item.photoCount}
-                  journal={journal}
-                  refresh={refresh}
-                />
+                <>
+                  {dialog.item.photoCount !== 0 && (
+                    <Photos
+                      auto
+                      key={
+                        "preview-" +
+                        dialog.item.id +
+                        "-" +
+                        dialog.item.photoCount
+                      }
+                      load={() =>
+                        journal.photos(car.vehicle_id, dialog.item.id)
+                      }
+                    />
+                  )}
+                  <DocumentManager
+                    key={dialog.item.id}
+                    car={car.vehicle_id}
+                    item={dialog.item.id}
+                    count={dialog.item.photoCount}
+                    journal={journal}
+                    refresh={refresh}
+                  />
+                </>
               )
             }
             draft={

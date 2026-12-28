@@ -25,7 +25,8 @@ export function Monthly({
   monthly: Map<string, Map<string, number>>;
 }) {
   const data = months.map(
-    (m) => [...monthly.get(m)!.values()].reduce((s, v) => s + v, 0) / 100,
+    (m) =>
+      [...(monthly.get(m)?.values() ?? [])].reduce((s, v) => s + v, 0) / 100,
   );
   const scroll = useRef<HTMLDivElement>(null);
   const last = months.at(-1);
@@ -58,7 +59,7 @@ export function Monthly({
               title={
                 <>
                   <strong>{label}</strong>
-                  {[...monthly.get(m)!].map(([key, amount]) => (
+                  {[...(monthly.get(m) ?? [])].map(([key, amount]) => (
                     <div key={key}>
                       {key} ·{" "}
                       {(amount / 100).toLocaleString("uk-UA", {

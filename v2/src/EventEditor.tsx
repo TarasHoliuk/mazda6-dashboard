@@ -53,6 +53,7 @@ type Props = {
   keep?: (draft: Draft) => Promise<void>;
   seed?: Expense;
   flexible?: boolean;
+  revisionPreview?: boolean;
   initial?: Expense;
   onClose: () => void;
   onSave: (event: Expense) => Promise<void>;
@@ -83,6 +84,7 @@ export default function EventEditor({
   car,
   vehiclePicker,
   initial,
+  revisionPreview,
   seed,
   flexible,
   attachments,
@@ -261,11 +263,13 @@ export default function EventEditor({
         sx={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}
       >
         <DialogTitle id="event-editor-title" sx={{ fontWeight: 700, pb: 1.5 }}>
-          {seed
-            ? "Не підтверджено"
-            : initial
-              ? "Редагувати запис"
-              : "Додати запис"}
+          {revisionPreview
+            ? "Непідтверджене редагування"
+            : seed
+              ? "Не підтверджено"
+              : initial
+                ? "Редагувати запис"
+                : "Додати запис"}
           <Typography
             component="span"
             variant="body2"
@@ -722,7 +726,7 @@ export default function EventEditor({
                 ? changingType
                   ? "Змінити тип і зберегти"
                   : "Підтвердити й зберегти"
-                : seed
+                : seed || revisionPreview
                   ? "Підтвердити й зберегти"
                   : "Зберегти"}
           </Button>

@@ -238,9 +238,8 @@ svg {
   margin-top: auto;
   padding-top: 25px;
 }
-.base-nav .MuiIconButton-root {
-  color: var(--muted);
-  margin-left: 5px;
+.base-nav .vlink {
+  width: 100%;
 }
 .base-nav svg {
   width: 18px;

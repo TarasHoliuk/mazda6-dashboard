@@ -98,13 +98,23 @@ export function Navigation({
         href={url}
         className="vlink"
         aria-label={caption}
-        title={caption}
         aria-current={i === index ? "page" : undefined}
         onClick={() => show(false)}
       >
         <Icon />
         <span>{short || caption}</span>
       </a>
+    );
+  }
+  const toggleLabel = compact ? "Розгорнути панель" : "Згорнути панель";
+  function sideLink(i: number) {
+    const item = link(i);
+    return (
+      item && (
+        <Tooltip key={i} title={links[i][0]} placement="right" arrow>
+          {item}
+        </Tooltip>
+      )
     );
   }
   const plus = (
@@ -122,42 +132,56 @@ export function Navigation({
   return (
     <>
       <aside className="side">
-        <a className="vlogo" href="#overview">
-          <img src="./brand/logo.svg" alt="Відмітка" />
-          <img src="./brand/mark.svg" alt="Відмітка" />
-        </a>
-        {picker()}
+        <Tooltip title="Відмітка · Огляд авто" placement="right" arrow>
+          <a className="vlogo" href="#overview">
+            <img src="./brand/logo.svg" alt="Відмітка" />
+            <img src="./brand/mark.svg" alt="Відмітка" />
+          </a>
+        </Tooltip>
+        <Tooltip
+          title={`Вибрати авто · ${label}${selected?.plate ? " " + selected.plate : ""}`}
+          placement="right"
+          arrow
+        >
+          {picker()}
+        </Tooltip>
         <nav aria-label="Навігація">
-          {[4, 0, 1, 2, 5].map((i) => link(i))}
+          {[4, 0, 1, 2, 5].map(sideLink)}
           <hr />
-          {link(3)}
-          {link(6)}
+          {sideLink(3)}
+          {sideLink(6)}
         </nav>
         <div className="base-nav">
-          <Tooltip title={compact ? "Розгорнути панель" : "Згорнути панель"}>
-            <IconButton
-              aria-label={compact ? "Розгорнути панель" : "Згорнути панель"}
+          <Tooltip title={toggleLabel} placement="right" arrow>
+            <button
+              type="button"
+              className="vlink"
+              aria-label={toggleLabel}
+              aria-expanded={!compact}
               onClick={toggle}
             >
               {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
-            </IconButton>
+              <span>{toggleLabel}</span>
+            </button>
           </Tooltip>
           <hr />
-          <a className="personal" href="#profile" aria-label="Мій профіль">
-            <b>
-              {name
-                .split(/\s+/)
-                .map((s) => s[0])
-                .slice(0, 2)
-                .join("")
-                .toUpperCase()}
-            </b>
-            <span>
-              {name}
-              <small>Мій профіль</small>
-            </span>
-            <ChevronRight />
-          </a>
+          <Tooltip title="Мій профіль" placement="right" arrow>
+            <a className="personal" href="#profile" aria-label="Мій профіль">
+              <b>
+                {name
+                  .split(/\s+/)
+                  .map((s) => s[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase()}
+              </b>
+              <span>
+                {name}
+                <small>Мій профіль</small>
+              </span>
+              <ChevronRight />
+            </a>
+          </Tooltip>
         </div>
       </aside>
       <div className="vtop">

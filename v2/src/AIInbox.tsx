@@ -1,3 +1,7 @@
+import DocRevision, { type Revision } from "./DocRevision";
+import { editingDocument } from "./documentEdit";
+import type { Journal } from "./journal";
+import { FilePenLine } from "lucide-react";
 import { SymbolTile } from "./Visuals";
 import { Pencil, X, Paperclip as Attach, FilePlus } from "lucide-react";
 import { ArrowUp, Paperclip } from "lucide-react";
@@ -70,6 +74,7 @@ const labels = {
 };
 export default function AIInbox({
   client,
+  journal,
   car,
   reload,
   bank,
@@ -82,6 +87,7 @@ export default function AIInbox({
   type,
 }: {
   client: SupabaseClient;
+  journal: Journal;
   car: Vehicle;
   reload: () => Promise<unknown>;
   payments: [
@@ -96,6 +102,7 @@ export default function AIInbox({
   text: string;
   type: (v: string) => void;
 }) {
+  const [revision, revise] = useState<Revision>();
   const [state, set] = useState<Status>(),
     [pair, code] = useState("");
   const [sent, sentMessage] = useState<{ text: string; names: string[] }>();
@@ -172,7 +179,7 @@ export default function AIInbox({
     }
   }
   useEffect(() => {
-    if (busy || seed) return;
+    if (busy || seed || revision) return;
     let reading = false;
     const refresh = () => {
       if (!document.hidden && !matching && !reading) {
@@ -190,7 +197,7 @@ export default function AIInbox({
       clearInterval(timer);
       seq.current++;
     };
-  }, [busy, seed, matching, waiting]);
+  }, [busy, seed, matching, waiting, revision]);
   // Reuse the job id when delivery succeeded but the network dropped the response.
   const submission = useRef<string | null>(null);
   const [expanded, expand] = useState(false);
@@ -276,6 +283,12 @@ export default function AIInbox({
     fail("");
   };
   async function send() {
+    if (editingDocument(text, !!files.length)) {
+      if (files.filter(statement).length > 4)
+        throw Error("Додайте до чотирьох виписок.");
+      revise({ text, files });
+      return;
+    }
     if (!files.length) {
       await search();
       return;
@@ -341,6 +354,25 @@ export default function AIInbox({
       : v.toLocaleString("uk-UA", { minimumFractionDigits: 2 }) + " ₴";
   return (
     <>
+      {revision && (
+        <DocRevision
+          request={revision}
+          car={car}
+          journal={journal}
+          client={client}
+          save={save}
+          close={(saved) => {
+            if (saved) {
+              if (revision.payment) removeRow(revision.payment.id);
+              else {
+                change([]);
+                type("");
+              }
+            }
+            revise(undefined);
+          }}
+        />
+      )}
       <Stack className="inbox" spacing={1.5}>
         {state?.paired && (
           <Tooltip title={status}>
@@ -813,6 +845,19 @@ export default function AIInbox({
                               </Typography>
                             </div>
                           </div>
+                          <Button
+                            size="small"
+                            startIcon={<FilePenLine size={14} />}
+                            disabled={busy || waiting}
+                            onClick={() =>
+                              revise({
+                                text: "Онови суму та банк за випискою",
+                                payment: r,
+                              })
+                            }
+                          >
+                            Звірити із записом
+                          </Button>
                           {duplicate(r) && (
                             <Typography color="warning.main" variant="caption">
                               Можливий повтор
@@ -885,6 +930,14 @@ export default function AIInbox({
         )}
         <Stack
           className="composer"
+          onPaste={(e) => {
+            const pasted = Array.from(e.clipboardData.files).filter((f) =>
+              f.type.startsWith("image/"),
+            );
+            if (!pasted.length) return;
+            e.preventDefault();
+            if (!busy) change([...files, ...pasted]);
+          }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -896,7 +949,7 @@ export default function AIInbox({
             multiline
             minRows={1}
             maxRows={5}
-            placeholder="Напишіть або додайте чек…"
+            placeholder="Напишіть, вставте фото або додайте файл…"
             inputProps={{ maxLength: 600, "aria-label": "Повідомлення" }}
             value={text}
             disabled={busy}
@@ -926,6 +979,15 @@ export default function AIInbox({
               />
             ))}
           </Stack>
+          {!!files.length && (
+            <Button
+              size="small"
+              disabled={busy}
+              onClick={() => revise({ text, files })}
+            >
+              Звірити з наявним записом
+            </Button>
+          )}
           <div className="compose-actions">
             <Button
               component="label"

@@ -1,3 +1,5 @@
+import Photos from "./Photos";
+import DocRevision from "./DocRevision";
 import { Car, SquarePen } from "lucide-react";
 import AIInbox from "./AIInbox";
 import type { Debit } from "./bank";
@@ -115,6 +117,7 @@ function Chat({
     [waiting, wait] = useState(false),
     [local, fallback] = useState(false),
     [saving, writing] = useState(false),
+    [revising, revise] = useState(false),
     [editing, edit] = useState(false),
     [done, finish] = useState(""),
     [limit, more] = useState(4);
@@ -298,11 +301,33 @@ function Chat({
       fail(e instanceof Error ? e.message : "Не вдалося зберегти зміни.");
     }
   }
+  if (revising && item)
+    return (
+      <DocRevision
+        request={{ target: item, text: question }}
+        journal={journal}
+        car={car}
+        client={client}
+        save={save}
+        close={(saved) => {
+          revise(false);
+          if (saved) {
+            reset();
+            finish("Зміни збережено");
+          }
+        }}
+      />
+    );
   if (editing && item)
     return (
       <EventEditor
         car={car}
         initial={item}
+        attachments={
+          item.photoCount !== 0 ? (
+            <Photos auto load={() => journal.photos(vehicle, item.id)} />
+          ) : undefined
+        }
         draft={{
           ...startDraft(item),
           ...(next ? { paid: amount } : {}),
@@ -499,6 +524,11 @@ function Chat({
             <Typography>
               Сума в журналі <strong>{price(item.paid)}</strong>
             </Typography>
+            {item.photoCount !== 0 && (
+              <Button onClick={() => revise(true)}>
+                Звірити за прикріпленим фото
+              </Button>
+            )}
             {filter?.action === "comment" ? (
               <>
                 <Typography variant="body2">
@@ -594,6 +624,7 @@ function Chat({
         )}
         {!item && !done && !busy && (
           <AIInbox
+            journal={journal}
             bank={bank}
             payments={payments}
             reload={reload}

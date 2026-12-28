@@ -107,11 +107,20 @@ export function Navigation({
     );
   }
   const toggleLabel = compact ? "Розгорнути панель" : "Згорнути панель";
+  const sidebarHint = (title: string) => ({
+    title: compact ? title : "",
+    "aria-label": title,
+    placement: "right" as const,
+    arrow: true,
+    disableHoverListener: !compact,
+    disableFocusListener: !compact,
+    disableTouchListener: !compact,
+  });
   function sideLink(i: number) {
     const item = link(i);
     return (
       item && (
-        <Tooltip key={i} title={links[i][0]} placement="right" arrow>
+        <Tooltip key={i} {...sidebarHint(links[i][0])}>
           {item}
         </Tooltip>
       )
@@ -132,16 +141,16 @@ export function Navigation({
   return (
     <>
       <aside className="side">
-        <Tooltip title="Відмітка · Огляд авто" placement="right" arrow>
+        <Tooltip {...sidebarHint("Відмітка · Огляд авто")}>
           <a className="vlogo" href="#overview">
             <img src="./brand/logo.svg" alt="Відмітка" />
             <img src="./brand/mark.svg" alt="Відмітка" />
           </a>
         </Tooltip>
         <Tooltip
-          title={`Вибрати авто · ${label}${selected?.plate ? " " + selected.plate : ""}`}
-          placement="right"
-          arrow
+          {...sidebarHint(
+            `Вибрати авто · ${label}${selected?.plate ? " " + selected.plate : ""}`,
+          )}
         >
           {picker()}
         </Tooltip>
@@ -152,7 +161,7 @@ export function Navigation({
           {sideLink(6)}
         </nav>
         <div className="base-nav">
-          <Tooltip title={toggleLabel} placement="right" arrow>
+          <Tooltip {...sidebarHint(toggleLabel)}>
             <button
               type="button"
               className="vlink"
@@ -165,7 +174,7 @@ export function Navigation({
             </button>
           </Tooltip>
           <hr />
-          <Tooltip title="Мій профіль" placement="right" arrow>
+          <Tooltip {...sidebarHint("Мій профіль")}>
             <a className="personal" href="#profile" aria-label="Мій профіль">
               <b>
                 {name

@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import {
   Car,
+  Warehouse,
   BookOpen,
   Fuel,
   Wrench,
@@ -33,7 +34,7 @@ const links = [
   ["Журнал витрат", "#expenses", BookOpen],
   ["Пальне й пробіг", "#fuel", Fuel],
   ["Обслуговування", "#service", Wrench],
-  ["Мої авто", "#cars", Car],
+  ["Мої авто", "#cars", Warehouse],
   ["Про моє авто", "#overview", Car],
   ["Чат із журналом", "#chat", Sparkles],
   ["Імпорт і експорт", "#data", ArrowLeftRight],

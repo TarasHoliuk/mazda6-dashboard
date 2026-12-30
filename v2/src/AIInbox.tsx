@@ -1,3 +1,6 @@
+import { Check } from "lucide-react";
+import { startDraft, parseDraft } from "./eventDraft";
+import { odometerWarning } from "./odometer";
 import {
   photoMatches,
   suggested as suggestedEntry,
@@ -166,16 +169,52 @@ export default function AIInbox({
         (rows[0].score >= 7 && rows[0].reasons.length >= 2))
     );
   }
-  function review(job: Job) {
+  const [savedCount, saved] = useState(0);
+  const draftList = useRef<HTMLDivElement>(null);
+  function completed(id: string) {
+    consume(id);
+    set((old) => old && { ...old, jobs: old.jobs?.filter((x) => x.id !== id) });
+    saved((n) => n + 1);
+    requestAnimationFrame(() =>
+      draftList.current?.scrollIntoView({ block: "nearest" }),
+    );
+  }
+  function review(job: Job, quick = false) {
     if (isUpdate(job) && job.result) {
       revise({
         text: job.explanation || "",
         target: proposal(job),
+        quick,
         queued: { id: job.id, doc: job.result },
         payment: matches.get(job.id),
       });
     } else if (suggestAttach(job)) pick(job);
     else if (job.result) edit(merged(job));
+  }
+  async function direct(job: Job) {
+    if (isUpdate(job)) {
+      review(job, true);
+      return;
+    }
+    if (!job.result || suggestAttach(job)) return;
+    const doc = merged(job);
+    const { event, errors } = parseDraft(job.draft ?? startDraft(doc));
+    if (
+      Object.keys(errors).length ||
+      job.result.clarification ||
+      car.ledger.items.some(
+        (x) => x.date === event.date && x.paid === event.paid,
+      ) ||
+      odometerWarning(event, car.ledger.items) ||
+      (matches.has(job.id) &&
+        (doc.paid !== job.result.paid || doc.date !== job.result.date))
+    ) {
+      edit(doc);
+      return;
+    }
+    await rpc("apply", { j: job.id, entry: { ...event, id: job.id } });
+    completed(job.id);
+    await reload();
   }
   const [matching, pick] = useState<Job>();
   const waiting = !!state?.jobs?.some(
@@ -373,6 +412,7 @@ export default function AIInbox({
     const picked = selectDebits(rows, text, period);
     setBank((prev) => mergeDebits(prev, picked));
     resetBankControls();
+    saved(0);
     sentMessage({ text, names: files.map((f) => f.name) });
     expand(false);
     change([]);
@@ -401,7 +441,7 @@ export default function AIInbox({
           close={(saved) => {
             if (saved) {
               if (revision.queued) {
-                consume(revision.queued.id);
+                completed(revision.queued.id);
                 void reload();
               } else if (revision.payment) removeRow(revision.payment.id);
               else {
@@ -413,7 +453,11 @@ export default function AIInbox({
           }}
         />
       )}
-      <Stack className="inbox" spacing={1.5}>
+      <Stack
+        inert={revision?.quick || undefined}
+        className="inbox"
+        spacing={1.5}
+      >
         {state?.paired && (
           <Tooltip title={status}>
             <span className="presence" data-online={state.online} tabIndex={0}>
@@ -421,13 +465,21 @@ export default function AIInbox({
             </span>
           </Tooltip>
         )}
-        {sent && hasRows && (
+        {sent && (hasRows || savedCount > 0) && (
           <div className="sent">
             {sent.names.map((f, i) => (
               <Chip key={i} label={f} size="small" />
             ))}
             <div>{sent.text}</div>
           </div>
+        )}
+        {savedCount > 0 && (
+          <Alert severity="success" role="status">
+            Збережено · {savedCount}.{" "}
+            {hasRows
+              ? "Залишилося чернеток · " + (jobs.length + candidatesBank.length)
+              : "Усі чернетки опрацьовано."}
+          </Alert>
         )}
         {error && <Alert severity="warning">{error}</Alert>}
         {state && !state.paired && (
@@ -459,7 +511,7 @@ export default function AIInbox({
               <img src="./brand/mark.svg" alt="" />
               Відмітка <small>· AI</small>
             </div>
-            <div className="drafts surface">
+            <div ref={draftList} className="drafts surface">
               <Stack
                 direction="row"
                 alignItems="center"
@@ -632,7 +684,7 @@ export default function AIInbox({
                   border: "1px solid",
                   borderColor: "divider",
                   borderRadius: 2,
-                  maxHeight: 370,
+                  maxHeight: "none",
                   "& td, & th": {
                     px: { xs: 0.75, sm: 1.5 },
                     overflowWrap: "anywhere",
@@ -829,87 +881,108 @@ export default function AIInbox({
                             </span>
                           </TableCell>
                           <TableCell align="right">
-                            {(job.state === "review" ||
-                              job.state === "failed") && (
-                              <>
-                                <Button
-                                  size="small"
-                                  disabled={busy}
-                                  title={
-                                    isUpdate(job)
-                                      ? "Переглянути зміни"
-                                      : suggestAttach(job)
-                                        ? "Звірити наявний запис"
-                                        : "Редагувати"
-                                  }
-                                  aria-label={
-                                    isUpdate(job)
-                                      ? "Переглянути зміни"
-                                      : suggestAttach(job)
-                                        ? "Звірити наявний запис"
-                                        : "Редагувати"
-                                  }
-                                  onClick={() => review(job)}
-                                >
-                                  {isUpdate(job) ? (
-                                    "Переглянути"
-                                  ) : suggestAttach(job) ? (
-                                    <Attach />
-                                  ) : (
-                                    <Pencil />
-                                  )}
-                                </Button>
-                                {!isUpdate(job) &&
-                                  !job.attach &&
-                                  v &&
-                                  job.state === "review" && (
-                                    <Button
-                                      size="small"
-                                      disabled={busy}
-                                      aria-label={
-                                        suggestAttach(job)
-                                          ? "Створити окремий запис"
-                                          : "Прикріпити"
-                                      }
-                                      title={
-                                        suggestAttach(job)
-                                          ? "Створити окремий запис"
-                                          : "Прикріпити"
-                                      }
-                                      onClick={() =>
-                                        suggestAttach(job)
-                                          ? edit(merged(job))
-                                          : pick(job)
-                                      }
-                                    >
-                                      {suggestAttach(job) ? (
-                                        <FilePlus />
-                                      ) : (
-                                        <Attach />
-                                      )}
-                                    </Button>
-                                  )}
-                              </>
-                            )}
-                            <Button
-                              color="inherit"
-                              title="Відхилити"
-                              aria-label="Відхилити"
-                              size="small"
-                              disabled={busy}
-                              onClick={() =>
-                                act(async () => {
-                                  if (
-                                    confirm(
-                                      "Відхилити чернетку й видалити її фото?",
+                            <div className="draft-actions">
+                              {job.state === "review" &&
+                                (isUpdate(job) || !suggestAttach(job)) && (
+                                  <Tooltip title="Підтвердити й зберегти" arrow>
+                                    <span>
+                                      <Button
+                                        className="draft-save"
+                                        aria-label="Підтвердити й зберегти"
+                                        disabled={
+                                          busy ||
+                                          !!revision ||
+                                          (isUpdate(job) && !existing)
+                                        }
+                                        onClick={() => act(() => direct(job))}
+                                      >
+                                        <Check />
+                                      </Button>
+                                    </span>
+                                  </Tooltip>
+                                )}
+                              {(job.state === "review" ||
+                                job.state === "failed") && (
+                                <>
+                                  <Button
+                                    size="small"
+                                    disabled={busy}
+                                    title={
+                                      isUpdate(job)
+                                        ? "Переглянути зміни"
+                                        : suggestAttach(job)
+                                          ? "Звірити наявний запис"
+                                          : "Редагувати"
+                                    }
+                                    aria-label={
+                                      isUpdate(job)
+                                        ? "Переглянути зміни"
+                                        : suggestAttach(job)
+                                          ? "Звірити наявний запис"
+                                          : "Редагувати"
+                                    }
+                                    onClick={() => review(job)}
+                                  >
+                                    {isUpdate(job) ? (
+                                      <Pencil />
+                                    ) : suggestAttach(job) ? (
+                                      <Attach />
+                                    ) : (
+                                      <Pencil />
+                                    )}
+                                  </Button>
+                                  {!isUpdate(job) &&
+                                    !job.attach &&
+                                    v &&
+                                    job.state === "review" && (
+                                      <Button
+                                        size="small"
+                                        disabled={busy}
+                                        aria-label={
+                                          suggestAttach(job)
+                                            ? "Створити окремий запис"
+                                            : "Прикріпити"
+                                        }
+                                        title={
+                                          suggestAttach(job)
+                                            ? "Створити окремий запис"
+                                            : "Прикріпити"
+                                        }
+                                        onClick={() =>
+                                          suggestAttach(job)
+                                            ? edit(merged(job))
+                                            : pick(job)
+                                        }
+                                      >
+                                        {suggestAttach(job) ? (
+                                          <FilePlus />
+                                        ) : (
+                                          <Attach />
+                                        )}
+                                      </Button>
+                                    )}
+                                </>
+                              )}
+                              <Button
+                                color="inherit"
+                                title="Відхилити"
+                                aria-label="Відхилити"
+                                size="small"
+                                disabled={busy}
+                                onClick={() =>
+                                  act(async () => {
+                                    if (
+                                      confirm(
+                                        "Відхилити чернетку й видалити її фото?",
+                                      )
                                     )
-                                  )
-                                    await rpc("cancel", { j: job.id });
-                                })
-                              }
-                            >
-                              <X />
-                            </Button>
+                                      await rpc("cancel", { j: job.id });
+                                  })
+                                }
+                              >
+                                <X />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -1189,7 +1262,7 @@ export default function AIInbox({
                                 j: matching.id,
                                 entry: { id: row.id, version: row.version },
                               });
-                              consume(matching.id);
+                              completed(matching.id);
                               pick(undefined);
                               await reload();
                             })
@@ -1267,7 +1340,7 @@ export default function AIInbox({
               return;
             }
             await rpc("apply", { entry, j: seed.id });
-            consume(seed.id);
+            completed(seed.id);
             await reload();
           }}
         />

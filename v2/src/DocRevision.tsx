@@ -1,3 +1,5 @@
+import { parseDraft } from "./eventDraft";
+import { odometerWarning } from "./odometer";
 import { photoMatches, suggested, type PhotoPlan } from "./match";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -23,6 +25,7 @@ import { mergeDebits, type Debit } from "./bank";
 import EventEditor from "./EventEditor";
 import { wake } from "./wake";
 export type Revision = {
+  quick?: boolean;
   text: string;
   files?: File[];
   target?: Expense;
@@ -256,6 +259,7 @@ export default function DocRevision({
     } catch (e) {
       if (!task.signal.aborted) {
         status("");
+        setQuick(false);
         fail(
           e instanceof Error && /[іїа-я]/i.test(e.message)
             ? e.message
@@ -305,6 +309,70 @@ export default function DocRevision({
     if (error || !data?.paired)
       throw Error("Перевірте підключення або версію запису.");
   }
+  async function commit(e: Expense) {
+    if (!base) throw Error("Запис недоступний.");
+
+    if (e.id !== base.id || e.version !== base.version || committed.current)
+      throw Error("Повторіть звірку.");
+    if (
+      proof &&
+      proof.images === images &&
+      (await journal.readPhotos(vehicle, base.id)).revision !== proof.revision
+    )
+      throw Error("Документи змінилися. Повторіть звірку.");
+    if (
+      queued &&
+      e.kind !== base.kind &&
+      !(base.kind === "expense" && e.kind === "parts")
+    )
+      throw Error("Збережіть початковий тип запису.");
+    await save({ ...e, vehicleId: vehicle });
+    if (queued)
+      try {
+        await finish(e);
+      } catch {
+        deferred.current = true;
+        setPending(e);
+        return;
+      }
+    committed.current = true;
+  }
+  const [quick, setQuick] = useState(!!request.quick && !!request.target);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!quick || !review || !base || started.current) return;
+    started.current = true;
+    const { event, errors } = parseDraft(review.draft, base);
+    if (
+      review.warnings.length ||
+      Object.keys(errors).length ||
+      event.kind !== base.kind ||
+      odometerWarning(event, car.ledger.items, base)
+    ) {
+      setQuick(false);
+      return;
+    }
+    void commit(event)
+      .then(() => {
+        if (!deferred.current) close(true);
+      })
+      .catch((e) => {
+        setReview({
+          ...review,
+          warnings: [
+            ...review.warnings,
+            e instanceof Error ? e.message : "Не вдалося зберегти.",
+          ],
+        });
+        setQuick(false);
+      });
+  }, [quick, review, base]);
+  if (quick && !pending && !error)
+    return (
+      <Alert severity="info" role="status">
+        Зберігаю зміни…
+      </Alert>
+    );
   if (pending)
     return (
       <Dialog open>
@@ -393,37 +461,7 @@ export default function DocRevision({
         onClose={() => {
           if (!deferred.current) close(committed.current);
         }}
-        onSave={async (e) => {
-          if (
-            e.id !== base.id ||
-            e.version !== base.version ||
-            committed.current
-          )
-            throw Error("Повторіть звірку.");
-          if (
-            proof &&
-            proof.images === images &&
-            (await journal.readPhotos(vehicle, base.id)).revision !==
-              proof.revision
-          )
-            throw Error("Документи змінилися. Повторіть звірку.");
-          if (
-            queued &&
-            e.kind !== base.kind &&
-            !(base.kind === "expense" && e.kind === "parts")
-          )
-            throw Error("Збережіть початковий тип запису.");
-          await save({ ...e, vehicleId: vehicle });
-          if (queued)
-            try {
-              await finish(e);
-            } catch {
-              deferred.current = true;
-              setPending(e);
-              return;
-            }
-          committed.current = true;
-        }}
+        onSave={commit}
       />
     );
   return (

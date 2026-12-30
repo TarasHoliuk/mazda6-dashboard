@@ -1018,3 +1018,34 @@
     max-height: none;
   }
 }
+
+.draft-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.drafts td:last-child .draft-actions .MuiButton-root {
+  flex-shrink: 0;
+  width: 34px;
+  height: 36px;
+  border-radius: 9px;
+}
+.drafts .draft-actions .draft-save:not(:disabled) {
+  color: #087551;
+  background: #ecf9f3;
+}
+.drafts td:last-child .draft-actions .MuiButton-root:disabled {
+  color: #a0abbc;
+}
+@media (max-width: 780px) {
+  .drafts.surface { padding: 12px; }
+  .drafts tbody tr { grid-template-columns: minmax(0,1fr) minmax(134px,1fr); padding: 14px 0; }
+  .drafts tbody tr td:first-child { grid-column: 1/-1; }
+  .drafts tbody tr td:nth-child(4) { grid-area: 3/1; align-self:center; }
+  .drafts tbody tr td:last-child { grid-area: 3/2; align-self:center; }
+  .drafts td:last-child .draft-actions .MuiButton-root { width: 42px; height: 44px; }
+  .conversation:has(.drafts) .composer { position:static; }
+  .inbox .sent .MuiChip-root { max-width:100%; }
+  .drafts .MuiTableContainer-root { overflow: visible; }
+}

@@ -2,6 +2,7 @@ export type Turn = {
   id: string;
   text: string;
   time: number;
+  updated?: number;
   photos?: number;
   files?: number;
   answer?: string;

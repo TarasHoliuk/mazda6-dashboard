@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { useState, useEffect, useRef } from "react";
 import {
   Button,
   Dialog,
@@ -7,89 +8,196 @@ import {
   DialogActions,
   Stack,
   Typography,
-  Switch,
-  FormControlLabel,
+  LinearProgress,
   IconButton,
   Alert,
 } from "@mui/material";
 import { History, SquarePen, Trash2 } from "lucide-react";
 import type { Turn, Thread } from "./conversation";
 const blank = (): Thread => ({ id: crypto.randomUUID(), turns: [] });
-type Archive = { threads: Thread[]; keep: boolean };
-function read(key: string): Archive {
+type Change = Thread | { id: string; remove: true };
+function restore(key: string) {
+  const pending: Change[] = [];
+  let selected = "";
   try {
-    const local = localStorage.getItem(key);
-    const threads = JSON.parse(local || sessionStorage.getItem(key) || "[]");
-    if (
-      Array.isArray(threads) &&
-      threads.length &&
-      threads.every(
-        (t) =>
-          typeof t?.id === "string" &&
-          Array.isArray(t.turns) &&
-          t.turns.every(
-            (x: Turn) =>
-              typeof x?.text === "string" && typeof x.id === "string",
-          ),
-      )
-    )
-      return { threads, keep: !!local };
-  } catch {}
-  return { threads: [blank()], keep: false };
-}
-export function useHistory(owner: string, vehicle: string) {
-  const key = "vm.chat.v1." + owner + "." + vehicle;
-  const [{ threads, keep }, set] = useState(() => read(key));
-  const [error, warn] = useState(false);
-  const current = threads[0];
-  useEffect(() => {
-    try {
-      if (keep) {
-        localStorage.setItem(key, JSON.stringify(threads));
-        sessionStorage.removeItem(key);
-      } else {
-        localStorage.removeItem(key);
-        sessionStorage.setItem(key, JSON.stringify(threads));
+    for (const store of [sessionStorage, localStorage]) {
+      const threads: Thread[] = JSON.parse(store.getItem(key) || "[]");
+      for (const t of threads) {
+        if (t.turns?.length) {
+          pending.push(t);
+          selected ||= t.id;
+        }
       }
-      warn(false);
-    } catch {
-      warn(true);
     }
-  }, [threads, keep, key]);
-  function change(fn: (ts: Turn[]) => Turn[]) {
-    set((a) => ({
-      ...a,
-      threads: a.threads.map((t) =>
-        t.id === current.id ? { ...t, turns: fn(t.turns).slice(-60) } : t,
+    pending.push(
+      ...JSON.parse(sessionStorage.getItem(key + ".outbox") || "[]"),
+    );
+    selected = sessionStorage.getItem(key + ".selected") || selected;
+  } catch {}
+  return {
+    pending,
+    selected,
+    stamp: "",
+    running: false,
+    ready: false,
+    live: false,
+    importing: pending.length > 0,
+  };
+}
+export function useHistory(
+  owner: string,
+  vehicle: string,
+  client: SupabaseClient,
+  active: boolean,
+) {
+  const key = "vm.chat.v1." + owner + "." + vehicle;
+  const [sync] = useState(() => restore(key));
+  const [threads, set] = useState<Thread[]>(() => [blank()]);
+  const current = threads[0];
+  const [status, mark] = useState<"loading" | "saving" | "error" | "ok">(
+    "loading",
+  );
+  const opened = useRef(false);
+  function persist() {
+    try {
+      if (sync.pending.length)
+        sessionStorage.setItem(key + ".outbox", JSON.stringify(sync.pending));
+      else sessionStorage.removeItem(key + ".outbox");
+    } catch {}
+  }
+  async function flush() {
+    if (!sync.live || sync.running) return;
+    sync.running = true;
+    try {
+      do {
+        const changes = sync.pending.slice(0, sync.importing ? 1 : 10);
+        if (changes.length) mark("saving");
+        const { data, error } = await client
+          .rpc("chat_history", { car: vehicle, changes, since: sync.stamp })
+          .abortSignal(AbortSignal.timeout(18000));
+        if (error || !data?.stamp) throw Error();
+        if (!sync.live) return;
+        sync.pending.splice(0, changes.length);
+        persist();
+        if (sync.pending.length) continue;
+        if (data.threads) {
+          const remote: Thread[] = data.threads;
+          const initial = !sync.ready;
+          sync.stamp = data.stamp;
+          sync.ready = true;
+          set((prev) => {
+            const id = initial && !opened.current ? sync.selected : prev[0].id;
+            const chosen = remote.find((t) => t.id === id);
+            if (chosen) return [chosen, ...remote.filter((t) => t !== chosen)];
+            if (
+              !remote.length ||
+              (!prev[0].turns.length && (!initial || opened.current))
+            )
+              return [prev[0].turns.length ? blank() : prev[0], ...remote];
+            return remote;
+          });
+        }
+        if (sync.importing) {
+          try {
+            sessionStorage.removeItem(key);
+            localStorage.removeItem(key);
+          } catch {}
+          sync.importing = false;
+        }
+        mark("ok");
+      } while (sync.pending.length);
+    } catch {
+      if (sync.live) mark("error");
+    } finally {
+      sync.running = false;
+    }
+  }
+  useEffect(() => {
+    sync.live = true;
+    return () => {
+      sync.live = false;
+    };
+  }, [sync]);
+  useEffect(() => {
+    if (!active) return;
+    const refresh = () => {
+      if (!document.hidden) void flush();
+    };
+    refresh();
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = setInterval(refresh, 12000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [active]);
+  useEffect(() => {
+    if (sync.ready)
+      try {
+        sessionStorage.setItem(key + ".selected", current.id);
+      } catch {}
+  }, [current.id, status]);
+  function send(op: Change) {
+    sync.pending.push(op);
+    persist();
+    void flush();
+  }
+  const latest = useRef(new Map<string, Turn>());
+  function put(turn: Turn) {
+    latest.current.set(turn.id, turn);
+    set((prev) =>
+      prev.map((t) =>
+        t.id === current.id
+          ? {
+              ...t,
+              turns: [...t.turns.filter((x) => x.id !== turn.id), turn]
+                .sort((a, b) => a.time - b.time)
+                .slice(-60),
+            }
+          : t,
       ),
-    }));
+    );
+    send({ id: current.id, turns: [turn] });
   }
   return {
     current,
     threads,
-    keep,
-    error,
-    add: (turn: Turn) =>
-      change((ts) => [...ts.filter((t) => t.id !== turn.id), turn]),
-    update: (id: string, patch: Partial<Turn>) =>
-      change((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t))),
-    toggle: () => set((a) => ({ ...a, keep: !a.keep })),
-    open: (thread: Thread = blank()) =>
-      set((a) => ({
-        ...a,
-        threads: [
-          thread,
-          ...a.threads.filter((t) => t.id !== thread.id && t.turns.length),
-        ].slice(0, 30),
-      })),
-    remove: (id: string) =>
-      set((a) => ({
-        ...a,
-        threads:
-          a.threads.length === 1
-            ? [blank()]
-            : a.threads.filter((t) => t.id !== id),
-      })),
+    status,
+    ready: sync.ready,
+    retry: flush,
+    add: put,
+    update: (id: string, patch: Partial<Turn>) => {
+      const item =
+        current.turns.find((t) => t.id === id) ?? latest.current.get(id);
+      if (item)
+        put({
+          ...item,
+          ...patch,
+          updated: Math.max(
+            Date.now(),
+            (item.updated || 0) + 1,
+            (latest.current.get(id)?.updated || 0) + 1,
+          ),
+        });
+    },
+    open: (thread: Thread = blank()) => {
+      opened.current = true;
+      set((prev) => [
+        thread,
+        ...prev.filter((t) => t.id !== thread.id && t.turns.length),
+      ]);
+      void flush();
+    },
+    remove: (id: string) => {
+      set((prev) =>
+        prev.length === 1 ? [blank()] : prev.filter((t) => t.id !== id),
+      );
+      send({ id, remove: true });
+    },
   };
 }
 export type Chats = ReturnType<typeof useHistory>;
@@ -108,7 +216,10 @@ export function HistoryBar({
           size="small"
           disabled={disabled}
           startIcon={<History size={17} />}
-          onClick={() => show(true)}
+          onClick={() => {
+            show(true);
+            void chat.retry();
+          }}
         >
           Історія чатів
         </Button>
@@ -121,20 +232,25 @@ export function HistoryBar({
           Новий чат
         </Button>
       </Stack>
-      {chat.error && (
-        <Alert severity="warning">Не вдалося записати історію в браузер.</Alert>
+      {chat.status === "saving" && (
+        <LinearProgress aria-label="Синхронізація історії" />
+      )}
+      {chat.status === "error" && (
+        <Alert
+          severity="warning"
+          action={<Button onClick={chat.retry}>Повторити</Button>}
+        >
+          Історія не синхронізована. Залиште вкладку відкритою до відновлення
+          зв’язку.
+        </Alert>
       )}
       <Dialog open={open} onClose={() => show(false)} fullWidth maxWidth="sm">
         <DialogTitle>Історія чатів</DialogTitle>
         <DialogContent>
-          <FormControlLabel
-            control={<Switch checked={chat.keep} onChange={chat.toggle} />}
-            label="Зберігати після закриття вкладки"
-          />
           <Typography variant="body2" color="text.secondary">
-            Для цього авто {chat.keep ? "у цьому браузері" : "у цій вкладці"}{" "}
-            залишаються тексти й короткі підсумки без файлів. До 30 чатів по 60
-            повідомлень. Видалення історії не скасовує чернетки.
+            Тексти й короткі підсумки доступні на всіх пристроях у вашому
+            акаунті для цього авто. До 30 чатів по 60 запитів. Файли виписок
+            залишаються на пристрої. Видалення чату не скасовує чернетки.
           </Typography>
           {!chat.threads.some((t) => t.turns.length) && (
             <Typography sx={{ mt: 2 }}>Поки немає розмов</Typography>
@@ -166,7 +282,9 @@ export function HistoryBar({
                 <IconButton
                   aria-label="Видалити чат"
                   onClick={() => {
-                    if (confirm("Видалити історію цього чату?"))
+                    if (
+                      confirm("Видалити історію цього чату на всіх пристроях?")
+                    )
                       chat.remove(t.id);
                   }}
                 >

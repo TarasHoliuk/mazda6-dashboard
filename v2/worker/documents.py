@@ -96,6 +96,8 @@ def plan(texts,message,guesses):
 
 
 def analyze(photos,message,read,process):
+    from codex_bridge import split_history
+    message, _ = split_history(message)
     from receipts import lines
     texts=[]
     for p in photos:

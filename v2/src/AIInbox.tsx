@@ -1,3 +1,5 @@
+import type { Chats } from "./History";
+import { pack, unpack } from "./conversation";
 import { Check } from "lucide-react";
 import { startDraft, parseDraft } from "./eventDraft";
 import { odometerWarning } from "./odometer";
@@ -81,6 +83,9 @@ const labels = {
   failed: "Не вдалося прочитати",
 };
 export default function AIInbox({
+  chat,
+  setSending,
+  clearSearch,
   client,
   journal,
   car,
@@ -94,6 +99,9 @@ export default function AIInbox({
   text,
   type,
 }: {
+  chat: Chats;
+  setSending: (v: boolean) => void;
+  clearSearch: () => void;
   client: SupabaseClient;
   journal: Journal;
   car: Vehicle;
@@ -113,7 +121,7 @@ export default function AIInbox({
   const [revision, revise] = useState<Revision>();
   const [state, set] = useState<Status>(),
     [pair, code] = useState("");
-  const [sent, sentMessage] = useState<{ text: string; names: string[] }>();
+  const [others, showOthers] = useState(false);
   const [files, choose] = useState<File[]>([]);
   const [error, fail] = useState(""),
     [busy, lock] = useState(false),
@@ -142,7 +150,7 @@ export default function AIInbox({
     const best = suggestedEntry(photoMatches(car.ledger.items, job.result));
     if (
       !best ||
-      jobs.some(
+      all.some(
         (other) =>
           other.id !== job.id &&
           isUpdate(other) &&
@@ -217,7 +225,57 @@ export default function AIInbox({
     await reload();
   }
   const [matching, pick] = useState<Job>();
-  const waiting = !!state?.jobs?.some(
+  const known = new Set(chat.threads.flatMap((t) => t.turns.map((x) => x.id)));
+  const ids = new Set(chat.current.turns.map((t) => t.id));
+  const all = (state?.jobs ?? []).map((j) => {
+    const { id, text } = unpack(j.explanation);
+    return { ...j, turn: id, explanation: text };
+  });
+  const unassigned = all.filter((j) => !known.has(j.turn));
+  const jobs = all.filter(
+    (j) => ids.has(j.turn) || (others && !known.has(j.turn)),
+  );
+  useEffect(() => {
+    for (const t of chat.current.turns) {
+      if (!t.photos) continue;
+      const group = all.filter((j) => j.turn === t.id);
+      if (!group.length) {
+        if (state?.jobs && t.answer?.startsWith("Чернеток на перевірку"))
+          chat.update(t.id, { answer: "Чернетки опрацьовано" });
+        continue;
+      }
+      const task =
+        [
+          ...new Set(
+            group.flatMap((j) =>
+              j.result
+                ? [
+                    [j.result.kind, j.result.action, ...(j.result.fields ?? [])]
+                      .filter(Boolean)
+                      .join(" "),
+                  ]
+                : [],
+            ),
+          ),
+        ]
+          .join("; ")
+          .slice(0, 200) || t.task;
+      const answer = group.some(
+        (j) => j.state === "running" || j.state === "queued",
+      )
+        ? "Запит у черзі або обробляється"
+        : group.some((j) => j.state === "failed")
+          ? "Помилка обробки"
+          : "Чернеток на перевірку · " + group.length;
+      if (task !== t.task || answer !== t.answer)
+        chat.update(t.id, { task, answer });
+    }
+  }, [state]);
+  useEffect(() => {
+    setSending(busy);
+    return () => setSending(false);
+  }, [busy]);
+  const waiting = jobs.some(
     (j) => j.state === "queued" || j.state === "running",
   );
   const seq = useRef(0);
@@ -278,7 +336,6 @@ export default function AIInbox({
   const [expanded, expand] = useState(false);
   const [limit, more] = useState(15);
   const [bankRows, setBank] = bank;
-  const jobs = state?.jobs ?? [];
 
   const [links, link] = paymentState;
   const autoMatches = reconcile(
@@ -399,7 +456,7 @@ export default function AIInbox({
         j,
         mode: "auto",
         photos,
-        entry: { explanation: text },
+        entry: { explanation: pack(chat.current.turns, text, j) },
       });
       if (!data.jobs?.some((job) => job.id === j))
         throw Error("Перевірте чергу.");
@@ -413,7 +470,18 @@ export default function AIInbox({
     setBank((prev) => mergeDebits(prev, picked));
     resetBankControls();
     saved(0);
-    sentMessage({ text, names: files.map((f) => f.name) });
+    chat.add({
+      id: images.length ? submission.current! : crypto.randomUUID(),
+      text,
+      time: Date.now(),
+      files: files.length,
+      photos: images.length,
+      answer: images.length
+        ? "Надіслано на обробку"
+        : "Відібрано списань · " + picked.length,
+    });
+    submission.current = null;
+    clearSearch();
     expand(false);
     change([]);
     type("");
@@ -465,13 +533,11 @@ export default function AIInbox({
             </span>
           </Tooltip>
         )}
-        {sent && (hasRows || savedCount > 0) && (
-          <div className="sent">
-            {sent.names.map((f, i) => (
-              <Chip key={i} label={f} size="small" />
-            ))}
-            <div>{sent.text}</div>
-          </div>
+        {unassigned.length > 0 && (
+          <Button onClick={() => showOthers(!others)}>
+            {others ? "Сховати" : "Показати"} чернетки авто без чату ·{" "}
+            {unassigned.length}
+          </Button>
         )}
         {savedCount > 0 && (
           <Alert severity="success" role="status">
@@ -1315,8 +1381,7 @@ export default function AIInbox({
                       {money(jobs.find((j) => j.id === seed.id)?.result?.paid)}
                     </Typography>
                   )}
-                  {seed.note}{" "}
-                  {state?.jobs?.find((x) => x.id === seed.id)?.explanation}
+                  {seed.note} {jobs.find((x) => x.id === seed.id)?.explanation}
                 </Alert>
                 <Photos
                   auto

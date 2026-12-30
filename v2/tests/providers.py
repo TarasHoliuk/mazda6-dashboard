@@ -61,3 +61,12 @@ for group in groups:
     assert doc['gross_uah']==1600 and doc['paid']==1500 and doc['receipt_total']==1590
 reject(lambda:b.documents({'groups':[dict(fuel,fields=['version'])]},1,'test'))
 print('PASS grouped edits and redeemed discounts')
+
+raw='@vm1:'+'a'*36+'\n[["OKKO","fuel edit_attach paid"]]\nТе саме'
+assert b.split_history(raw)==('Те саме',[dict(request='OKKO',operation='fuel edit_attach paid')])
+assert b.split_history('legacy')==('legacy',[])
+assert b.split_history('@vm1:\n{}\nfoo')[1]==[]
+with patch.object(b,'run_cli',return_value={'groups':[g]}) as cli:
+    b.codex(dict(mode='auto',explanation=raw,photos=['current']))
+    assert cli.call_args.args[:2]==('Те саме',['current'])
+    assert cli.call_args.args[-1][0]['request']=='OKKO'

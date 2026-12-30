@@ -710,8 +710,9 @@ function Garage({
             )}
             {canChat && one && client && journal && (
               <Assistant
+                owner={owner}
                 active={tab === 5}
-                key={car.vehicle_id}
+                key={owner + ":" + car.vehicle_id}
                 reload={() => load(true)}
                 client={client}
                 journal={journal}

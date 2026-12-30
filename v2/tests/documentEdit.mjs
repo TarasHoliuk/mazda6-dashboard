@@ -15,13 +15,14 @@ const row = {
 };
 const text =
   'Є запис, який називається ось так: "Комплект запчастин з S-line". До нього є прикріплене фото з вартістю і кількістю кожної запчастини. Ти маєш відредагувати цей запис';
-assert(editingDocument(text, false));
-assert(editingDocument("Виправ цей запис за випискою", true));
-assert(!editingDocument("Зміни суму комплекту запчастин на 1475", false));
+assert(editingDocument(text, false, 0));
+assert(editingDocument("Виправ цей запис за випискою", true, 0));
+assert(!editingDocument("Зміни суму комплекту запчастин на 1475", false, 0));
 assert(
   !editingDocument(
     "Фотографії з майстерні прикріпи до останнього візиту, заправку внеси окремо.",
     true,
+    2,
   ),
 );
 const matches = matchTitles([row, { ...row, id: "b" }], new Map(), text);
@@ -64,3 +65,55 @@ const dated = propose(
 assert.equal(dated.draft.paid, "7627,43");
 assert.equal(dated.draft.date, "2026-12-05");
 assert.equal(dated.draft.parts.length, 0);
+
+import { photoMatches, suggested } from "../src/match.ts";
+const request =
+  "Зістав фото з наявними записами, прикріпи кожне і заповни тип та ціну з бонусами й без них";
+assert(!editingDocument(request, true, 4));
+assert(!editingDocument("Відредагуй запис за фото", true, 1));
+const fuel = {
+  ...row,
+  kind: "fuel",
+  station: "АЗС",
+  liters: 25,
+  fuel_type: "А95",
+  paid: 2100,
+};
+const photo = {
+  kind: "fuel",
+  station: "АЗС філія",
+  date: row.date,
+  liters: 25,
+  paid: 1900,
+  gross_uah: 2000,
+  receipt_total: 2100,
+  fuel_type: "A-95 Premium",
+};
+const other = {
+  ...fuel,
+  id: "other",
+  date: "2026-01-01",
+  liters: 32,
+  paid: 1500,
+};
+const candidates = photoMatches([other, { ...row, id: "part" }, fuel], photo);
+assert.equal(suggested(candidates).id, row.id);
+assert(candidates[0].reasons.includes("чек"));
+assert(!suggested(photoMatches([fuel, { ...fuel, id: "ambiguous" }], photo)));
+assert(!suggested(photoMatches([other], photo)));
+const updated = propose(fuel, [photo], request, undefined, [
+  "paid",
+  "gross_uah",
+  "fuel_type",
+]);
+const parsed = parseDraft(updated.draft, fuel);
+assert.deepEqual(parsed.errors, {});
+assert.equal(parsed.event.gross_uah, 2000);
+assert.equal(parsed.event.paid, 1900);
+assert.equal(parsed.event.station, fuel.station);
+assert.equal(parsed.event.fuel_type, photo.fuel_type);
+assert.equal(
+  propose(fuel, [photo], request, undefined, ["fuel_type"]).draft.paid,
+  "2100",
+);
+console.log("PASS image routing, document matches and selective edits");

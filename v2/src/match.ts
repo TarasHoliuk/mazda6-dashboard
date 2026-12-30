@@ -80,3 +80,76 @@ export function rank(
     })
     .sort((a, b) => b.score - a.score || b.row.date.localeCompare(a.row.date));
 }
+
+// Use model-extracted evidence locally. Never send the journal to the model.
+export type PhotoPlan = Expense & {
+  action?: string;
+  fields?: string[];
+  target?: string;
+  receipt_total?: number | null;
+  clarification?: string;
+  scope?: string;
+  pages?: number[];
+  provider?: string;
+};
+export function photoMatches(items: Expense[], doc: PhotoPlan) {
+  const candidates = rank(
+    items,
+    doc,
+    doc.scope || "",
+    doc.kind === "fuel"
+      ? false
+      : doc.kind === "visit" && !doc.fields?.includes("parts")
+        ? true
+        : null,
+  );
+  return candidates
+    .filter(
+      ({ row }) =>
+        doc.kind !== "visit" ||
+        ["parts", "visit", "expense"].includes(row.kind),
+    )
+    .map(({ row, score, reasons }) => {
+      const add = (label: string, weight: number) => {
+        reasons.push(label);
+        score += weight;
+      };
+      if (
+        doc.target &&
+        normalize(row.title) &&
+        normalize(row.title) === normalize(doc.target)
+      )
+        add("точна назва", 15);
+      if (row.kind === "fuel" && doc.kind === "fuel") {
+        if (doc.liters && row.liters === doc.liters) add("літри", 5);
+        if (
+          row.paid != null &&
+          row.paid !== doc.paid &&
+          row.paid === doc.receipt_total
+        )
+          add("чек", 4);
+        else if (
+          row.paid != null &&
+          row.paid !== doc.paid &&
+          row.paid === doc.gross_uah
+        )
+          add("до знижки", 3);
+      }
+      return { row, score, reasons };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score);
+}
+export function suggested(rows: ReturnType<typeof photoMatches>) {
+  const first = rows[0];
+  if (!first || first.score === rows[1]?.score) return;
+  if (
+    first.reasons.includes("точна назва") ||
+    (first.score >= 7 &&
+      first.reasons.length >= 2 &&
+      (first.reasons.includes("дата") ||
+        first.reasons.includes("літри") ||
+        first.score >= 12))
+  )
+    return first.row;
+}

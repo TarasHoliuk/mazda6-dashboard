@@ -49,3 +49,15 @@ with tempfile.TemporaryDirectory() as d:
             assert p.process_job(job)['provider']=='codex'
             local.assert_not_called()
 print('PASS provider isolation, invalid schema, page coverage, tool denial and single fallback')
+
+fuel=dict(g,document='paper',action='edit_attach',fields=['paid','gross_uah','fuel_type'],
+          redeemed_uah=100,paid=1500,receipt_total=1590,fuel_type='Premium')
+packet={'groups':[dict(fuel,pages=[i]) for i in (3,1,4,2)]}
+groups=b.documents(packet,4,'Оновити й прикріпити')['groups']
+assert [x['pages'] for x in groups]==[[2],[0],[3],[1]]
+for group in groups:
+    doc=group['doc']
+    assert doc['action']=='edit_attach' and doc['fields']==fuel['fields']
+    assert doc['gross_uah']==1600 and doc['paid']==1500 and doc['receipt_total']==1590
+reject(lambda:b.documents({'groups':[dict(fuel,fields=['version'])]},1,'test'))
+print('PASS grouped edits and redeemed discounts')

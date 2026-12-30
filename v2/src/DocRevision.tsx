@@ -1,3 +1,4 @@
+import { photoMatches, suggested, type PhotoPlan } from "./match";
 import { useState, useEffect, useRef } from "react";
 import {
   Alert,
@@ -27,6 +28,7 @@ export type Revision = {
   target?: Expense;
   payment?: Debit;
   images?: string[];
+  queued?: { id: string; doc: PhotoPlan };
 };
 type Job = {
   id: string;
@@ -111,12 +113,30 @@ export default function DocRevision({
   const files = request.files || [],
     text = request.text,
     vehicle = car.vehicle_id;
+  const queued = request.queued;
+  const attach = queued?.doc.action === "edit_attach";
+  const [pool, setPool] = useState<Expense[]>([]);
+  const [pending, setPending] = useState<Expense>();
   const [proof, setProof] = useState<PhotoSet>();
   function prepare(row: Expense, documents: Expense[], pay?: Debit) {
-    setReview(propose(row, documents, text, pay));
+    const next = propose(
+      row,
+      documents,
+      text,
+      queued ? undefined : pay,
+      queued?.doc.fields,
+    );
+    if (queued?.doc.clarification) next.warnings.push(queued.doc.clarification);
+    if (queued && pay && pay.paid !== queued.doc.paid)
+      next.warnings.push(
+        "Списання " +
+          pay.paid +
+          " ₴ відрізняється від суми документа. Перевірте суму.",
+      );
+    setReview(next);
     status("");
   }
-  async function start(target?: Expense) {
+  async function start(target?: Expense, manual = false) {
     control.current?.abort();
     const task = (control.current = new AbortController());
     fail("");
@@ -129,6 +149,31 @@ export default function DocRevision({
           all.map((x) => x.id),
         );
         if (task.signal.aborted) return;
+        if (queued) {
+          const candidates = all.map((x) => ({
+            ...x,
+            title: names.get(x.id) || x.title,
+          }));
+          setPool(
+            candidates.filter((x) =>
+              queued.doc.kind === "fuel"
+                ? x.kind === "fuel"
+                : x.kind !== "mileage",
+            ),
+          );
+          const matches = photoMatches(candidates, queued.doc);
+          if (
+            !manual &&
+            queued.doc.target &&
+            suggested(matches) &&
+            matches[0].reasons.includes("точна назва")
+          )
+            return start(matches[0].row);
+
+          setRows(matches.slice(0, 5).map((x) => x.row));
+          status("");
+          return;
+        }
         const matches = matchTitles(all, names, text);
         setRows(matches);
         if (
@@ -146,6 +191,18 @@ export default function DocRevision({
         throw Error("Запис змінився. Оновіть журнал.");
       if (task.signal.aborted) return;
       select(row);
+      if (queued) {
+        const [photos, original] = await Promise.all([
+          journal.photos(vehicle, queued.id),
+          journal.readPhotos(vehicle, row.id),
+        ]);
+        if (task.signal.aborted) return;
+        if (!photos.length) throw Error("Фото вже недоступне. Оновіть чергу.");
+        show(photos);
+        setProof(original);
+        prepare(row, [queued.doc], request.payment);
+        return;
+      }
       if (
         files.filter(statement).length > 4 ||
         files.filter((f) => !statement(f)).length > 8
@@ -217,7 +274,67 @@ export default function DocRevision({
       .toLowerCase()
       .includes(filter.toLowerCase().replace(",", ".")),
   );
-  const committed = useRef(false);
+  const committed = useRef(false),
+    deferred = useRef(false);
+  async function finish(entry: Expense) {
+    if (!queued) return;
+    // The existing queue only accepts visit attachments on workshop visits.
+    const separate =
+      attach && queued.doc.kind === "visit" && entry.kind !== "visit";
+    if (separate) {
+      const current = await journal.readPhotos(vehicle, entry.id);
+      const additions = images.filter((img) => !current.images.includes(img));
+      if (additions.length) {
+        if (current.revision !== proof?.revision)
+          throw Error("Вкладення змінилися.");
+        await journal.savePhotos(
+          vehicle,
+          entry.id,
+          current.revision,
+          current.images.map((_, i) => i),
+          additions,
+        );
+      }
+    }
+    const { data, error } = await client.rpc("ai_tasks", {
+      op: attach && !separate ? "attach" : "cancel",
+      car: vehicle,
+      j: queued.id,
+      entry: { id: entry.id, version: entry.version + 1 },
+    });
+    if (error || !data?.paired)
+      throw Error("Перевірте підключення або версію запису.");
+  }
+  if (pending)
+    return (
+      <Dialog open>
+        <DialogTitle>Зміни запису збережено</DialogTitle>
+        <DialogContent>
+          {attach
+            ? "Не вдалося підтвердити прикріплення фото."
+            : "Не вдалося закрити чернетку."}{" "}
+          Повторна спроба не змінить поля запису.
+          {error && <Alert severity="warning">{error}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => close(false)}>Закрити</Button>
+          <Button
+            onClick={async () => {
+              try {
+                await finish(pending);
+                close(true);
+              } catch {
+                fail(
+                  "Не вдалося завершити операцію. Оновіть журнал і перевірте вкладення.",
+                );
+              }
+            }}
+          >
+            Повторити
+          </Button>
+        </DialogActions>
+      </Dialog>
+    );
   if (review && base)
     return (
       <EventEditor
@@ -227,6 +344,17 @@ export default function DocRevision({
         revisionPreview
         attachments={
           <Stack spacing={1} sx={{ mb: 2 }}>
+            {queued && (
+              <Button
+                onClick={() => {
+                  setReview(undefined);
+                  select(undefined);
+                  void start(undefined, true);
+                }}
+              >
+                Вибрати інший запис
+              </Button>
+            )}
             <Alert severity="info">
               Зміни до «{base.title}» · {base.date}. Сплачено у журналі{" "}
               {base.paid ?? "—"} ₴ → у чернетці {review.draft.paid || "—"} ₴.
@@ -255,13 +383,16 @@ export default function DocRevision({
             )}
             {images.length > 0 && proof?.images !== images && (
               <Typography variant="caption">
-                Нові фото використано для звірки. Вкладення запису залишаться
-                без змін.
+                {attach
+                  ? "Після підтвердження додамо ці фото до запису. Попередні вкладення збережуться."
+                  : "Нові фото використано для звірки. Вкладення запису залишаться без змін."}
               </Typography>
             )}
           </Stack>
         }
-        onClose={() => close(committed.current)}
+        onClose={() => {
+          if (!deferred.current) close(committed.current);
+        }}
         onSave={async (e) => {
           if (
             e.id !== base.id ||
@@ -276,7 +407,21 @@ export default function DocRevision({
               proof.revision
           )
             throw Error("Документи змінилися. Повторіть звірку.");
+          if (
+            queued &&
+            e.kind !== base.kind &&
+            !(base.kind === "expense" && e.kind === "parts")
+          )
+            throw Error("Збережіть початковий тип запису.");
           await save({ ...e, vehicleId: vehicle });
+          if (queued)
+            try {
+              await finish(e);
+            } catch {
+              deferred.current = true;
+              setPending(e);
+              return;
+            }
           committed.current = true;
         }}
       />
@@ -300,6 +445,15 @@ export default function DocRevision({
           {error && <Alert severity="warning">{error}</Alert>}
           {!phase && !error && (
             <>
+              {queued && (
+                <Alert severity="info">
+                  {queued.doc.title || queued.doc.station} · {queued.doc.date} ·{" "}
+                  {queued.doc.paid} ₴.{" "}
+                  {rows.length
+                    ? "Уточніть, який запис оновити."
+                    : "Збігів немає. Спробуйте знайти запис за назвою чи датою."}
+                </Alert>
+              )}
               <TextField
                 size="small"
                 label={
@@ -316,13 +470,13 @@ export default function DocRevision({
                       {p.date} · {p.name} · {p.paid} ₴ · {p.bank}
                     </Button>
                   ))
-                : rows
+                : (queued && filter.trim() ? pool : rows)
                     .filter((r) =>
                       (r.title + " " + r.date)
                         .toLowerCase()
                         .includes(filter.toLowerCase()),
                     )
-                    .slice(0, 50)
+                    .slice(0, queued ? 5 : 50)
                     .map((r) => (
                       <Button
                         key={r.id}
@@ -334,10 +488,12 @@ export default function DocRevision({
                         {r.title} · {r.date} · {r.paid} ₴
                       </Button>
                     ))}
-              <Typography variant="caption">
-                Показано до 50 збігів. Уточніть пошук, якщо потрібного рядка
-                немає.
-              </Typography>
+              {!queued && (
+                <Typography variant="caption">
+                  Показано до 50 збігів. Уточніть пошук, якщо потрібного рядка
+                  немає.
+                </Typography>
+              )}
             </>
           )}
         </Stack>

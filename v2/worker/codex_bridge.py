@@ -31,7 +31,10 @@ CHAT = obj(intent=options('find','amount','comment','total'), query=STR, old=STR
 DOCS = obj(groups=array(obj(
     pages=array(dict(type='integer')),
     document=options('visit','notes','ukrnafta','fishka','paper','receipt','unknown'),
-    action=options('new','attach','auto'), scope=STR, date=STR, title=STR,
+    action=options('new','attach','edit','edit_attach','auto'),
+    fields=array(options('paid','gross_uah','liters','fuel_type','station','date','title',
+                         'odometer_km','comments','parts','labor','service','description','category')),
+    target=STR, receipt_total=NUM, redeemed_uah=NUM, clarification=STR, scope=STR, date=STR, title=STR,
     category=STR, paid=NUM, gross_uah=NUM, odometer_km=NUM,
     station=STR, fuel_type=STR, liters=NUM, service=STR, description=STR,
     comments=array(STR), labor=array(obj(name=STR, amount_uah=NUM)),
@@ -52,10 +55,23 @@ DOC_RULES = """Read all photos. Group pages by event, 1-based indices, exactly o
 Respect the owner's explanation, including nonadjacent pages, and keep unrelated receipts separate.
 visit=workshop act including associated recommendations; notes=standalone service recommendations;
 ukrnafta/fishka=fuel app screenshots; paper=other fuel receipt; receipt=any other purchase/screenshot.
-action attach only for explicit existing record or standalone recommendations, new for explicit creation,
-otherwise auto. scope is the relevant literal fragment of explanation. Use Ukrainian DD.MM.YYYY input.
+Plan the owner's intent separately per event from the ENTIRE message and all images, regardless of
+wording or language. Separate different transactions even at the same merchant. An instruction about
+all existing records applies to EACH matching group. For existing records: attach=only link pages,
+edit=update fields only, edit_attach=both update fields and link pages. For standalone recommendations
+default to attach. new only for explicit creation, otherwise auto. fields lists ONLY requested changes
+for edit/edit_attach, including paid and gross_uah if asked for amounts before and after discounts.
+For other actions use []. Extract all evidence even when not changing those fields. target is the
+existing record title quoted verbatim by the owner or empty, scope the relevant literal phrase.
+clarification is a short Ukrainian warning for uncertainty or exclusions, otherwise empty.
+If requested itemized parts are visible, use visit with parts even for product lists. Use Ukrainian DD.MM.YYYY input.
 Extract paid UAH after discounts, gross_uah before discount for fuel only, liters for fuel, odometer_km
-only for mileage. Do not mix fuel and non-fuel totals. Include work lines, part names/prices/quantities,
+only for mileage. For fuel, receipt_total is total cash spent across all items AFTER discounts. paid is only the net
+fuel line. Exclude other products from fuel values and report exclusions in clarification. redeemed_uah
+is only discounts or points actually SPENT on fuel in UAH, positive, never points earned or balance.
+A redeemed discount already reflected in net paid must not be subtracted again. gross_uah is fuel
+before discounts. Leave gross_uah null if not printed; code adds redeemed_uah to net. When no
+discount applies use redeemed_uah=0. Keep full fuel grade and product name. Never invent values. Include work lines, part names/prices/quantities,
 and recommendations in comments. Do not infer payment method. Use amounts in UAH, not kopecks."""
 
 
@@ -120,6 +136,12 @@ def documents(v, count, text):
         doc={k:g[k] for k in ('document','pages','title','date','paid','odometer_km','comments')}
         doc.update(kind=event,action=action,provider='codex',
                    note='Codex · Звірте поля з фото перед збереженням.')
+        if action in ('edit','edit_attach'):
+            doc['fields']=list(dict.fromkeys(g['fields']))
+            if g['target'] and g['target'] in text:
+                doc['target']=g['target']
+        if g['clarification']:
+            doc['clarification']=g['clarification'][:400]
         if g['scope'] and g['scope'] in text:
             doc['scope']=g['scope']
         if event=='visit':
@@ -127,6 +149,13 @@ def documents(v, count, text):
         elif event=='fuel':
             for k in ('station','liters','fuel_type','gross_uah'):
                 doc[k]=g[k]
+            doc['receipt_total']=g['receipt_total']
+            if doc['paid'] is not None and g['redeemed_uah'] is not None:
+                gross=(round(doc['paid']*100)+round(g['redeemed_uah']*100))/100
+                if doc['gross_uah'] is None:
+                    doc['gross_uah']=gross
+                elif abs(doc['gross_uah']-gross)>0.005:
+                    doc['clarification']='Перевірте знижки. Суми на документі не узгоджуються.'
             if doc['paid'] and doc['gross_uah'] and doc['gross_uah']<doc['paid']:
                 raise ValueError('discount')
         else:

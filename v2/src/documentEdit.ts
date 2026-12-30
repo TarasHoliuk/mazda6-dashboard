@@ -5,7 +5,12 @@ const normalize = (s: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\d]+/gu, " ")
     .trim();
-export function editingDocument(text: string, files: boolean) {
+export function editingDocument(
+  text: string,
+  files: boolean,
+  imageCount: number,
+) {
+  if (imageCount > 0) return false;
   const s = normalize(text);
   return (
     /редаг|виправ|змін|уточн|перерах|звір|заповн|онов|доповн|розпиш|скориг|розбий|додай.*(?:запису|візиту)/u.test(
@@ -77,20 +82,28 @@ export function propose(
   docs: Expense[],
   text: string,
   payment?: { paid: number; bank?: string; date: string },
+  fields?: string[],
 ) {
   const d = startDraft(original),
     warnings: string[] = [];
   const scoped = text.toLowerCase().replace(original.title.toLowerCase(), "");
   const detailsOnly =
+    !fields &&
     /коментар|рекомендаці|пробіг|одометр|дат[ауиі]|назв/.test(scoped) &&
     !/сум|цін|варт|кільк|запчаст|позиці|робот|послуг|спла|платіж|повністю/.test(
       scoped,
     );
   const sources = detailsOnly ? [] : docs;
-  const parts = sources
-    .flatMap((doc) => doc.visit?.parts ?? doc.parts ?? [])
-    .map(complete);
-  const labor = sources.flatMap((doc) => doc.visit?.labor ?? []);
+  const parts =
+    fields && !fields.includes("parts")
+      ? []
+      : sources
+          .flatMap((doc) => doc.visit?.parts ?? doc.parts ?? [])
+          .map(complete);
+  const labor =
+    fields && !fields.includes("labor")
+      ? []
+      : sources.flatMap((doc) => doc.visit?.labor ?? []);
   const doc = docs[0];
   if (parts.length) {
     if (d.kind === "expense") d.kind = "parts";
@@ -126,7 +139,7 @@ export function propose(
   if (
     d.kind === "visit" &&
     labor.length &&
-    (!d.labor.length || /робот|послуг|акт|все|повністю/i.test(text))
+    (fields || !d.labor.length || /робот|послуг|акт|все|повністю/i.test(text))
   )
     d.labor = labor.map((r) => ({
       name: r.name,
@@ -146,7 +159,8 @@ export function propose(
   const total =
     payment?.paid ??
     (parts.length || labor.length ? (sum ?? invoice) : invoice);
-  if (!detailsOnly && total != null) d.paid = num(total);
+  if (!detailsOnly && total != null && (!fields || fields.includes("paid")))
+    d.paid = num(total);
   if (
     sum != null &&
     [invoice, payment?.paid].some((v) => v != null && cents(v) !== cents(sum))
@@ -157,17 +171,38 @@ export function propose(
         " ₴. Підсумок документа або банку відрізняється. Звірте суми перед підтвердженням.",
     );
   if (!detailsOnly && doc && d.kind === "fuel") {
-    if (doc.liters != null) d.liters = num(doc.liters);
-    if (doc.station) d.station = doc.station;
-    if (doc.fuel_type) d.fuel_type = doc.fuel_type;
-    if (doc.gross_uah != null) d.gross_uah = num(doc.gross_uah);
+    if ((!fields || fields.includes("liters")) && doc.liters != null)
+      d.liters = num(doc.liters);
+    if ((!fields || fields.includes("station")) && doc.station)
+      d.station = doc.station;
+    if ((!fields || fields.includes("fuel_type")) && doc.fuel_type)
+      d.fuel_type = doc.fuel_type;
+    if ((!fields || fields.includes("gross_uah")) && doc.gross_uah != null)
+      d.gross_uah = num(doc.gross_uah);
   }
-  if (/назв/.test(scoped) && doc?.title) d.title = doc.title;
-  if (/дат[ауиі]|число/i.test(text) && (payment?.date || doc?.date))
+  if (fields?.includes("category") && doc?.category && d.kind === "expense")
+    d.category = doc.category;
+  if (fields?.includes("service") && doc?.visit?.service && d.kind === "visit")
+    d.service = doc.visit.service;
+  if (
+    fields?.includes("description") &&
+    doc?.visit?.description &&
+    d.kind === "visit"
+  )
+    d.description = doc.visit.description;
+  if ((fields?.includes("title") ?? /назв/.test(scoped)) && doc?.title)
+    d.title = doc.title;
+  if (
+    (fields?.includes("date") ?? /дат[ауиі]|число/i.test(text)) &&
+    (payment?.date || doc?.date)
+  )
     d.date = payment?.date || doc.date;
-  if (/пробіг|одометр/i.test(text) && doc?.odometer_km != null)
+  if (
+    (fields?.includes("odometer_km") ?? /пробіг|одометр/i.test(text)) &&
+    doc?.odometer_km != null
+  )
     d.odometer = num(doc.odometer_km);
-  if (/коментар|рекомендаці/i.test(text))
+  if (fields?.includes("comments") ?? /коментар|рекомендаці/i.test(text))
     d.comment = [
       ...new Set([
         ...original.comments,
@@ -177,6 +212,7 @@ export function propose(
   if (payment?.bank && /банк|джерел|оплат/i.test(text)) d.source = payment.bank;
   if (
     !detailsOnly &&
+    (!fields || fields.includes("parts")) &&
     !parts.length &&
     (d.parts.length || /запчаст|позиці/i.test(text)) &&
     docs.length

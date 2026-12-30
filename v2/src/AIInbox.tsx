@@ -1,3 +1,8 @@
+import {
+  photoMatches,
+  suggested as suggestedEntry,
+  type PhotoPlan,
+} from "./match";
 import DocRevision, { type Revision } from "./DocRevision";
 import { editingDocument } from "./documentEdit";
 import type { Journal } from "./journal";
@@ -56,7 +61,7 @@ type Job = {
   draft?: import("./eventDraft").Draft;
   explanation?: string;
   attach?: boolean;
-  result?: Expense & {
+  result?: PhotoPlan & {
     provider?: "codex" | "local";
     hint?: Hint;
     action?: string;
@@ -123,22 +128,53 @@ export default function AIInbox({
         : job.mode === "visit",
     );
   }
+  function isUpdate(job: Job) {
+    return (
+      job.state === "review" &&
+      (job.result?.action === "edit" || job.result?.action === "edit_attach")
+    );
+  }
+  function proposal(job: Job) {
+    if (!isUpdate(job) || !job.result || job.result.target) return;
+    const best = suggestedEntry(photoMatches(car.ledger.items, job.result));
+    if (
+      !best ||
+      jobs.some(
+        (other) =>
+          other.id !== job.id &&
+          isUpdate(other) &&
+          other.result &&
+          suggestedEntry(photoMatches(car.ledger.items, other.result))?.id ===
+            best.id,
+      )
+    )
+      return;
+    return best;
+  }
   function suggestAttach(job: Job) {
     if (job.attach || job.state === "failed") return true;
     if (job.draft || job.result?.action === "new") return false;
+    if (job.result?.action === "attach") return true;
     const rows = candidates(job);
     return (
       rows.length > 0 &&
-      (job.result?.action === "attach" ||
-        (rows[0].reasons.includes("назва") &&
-          /наявн|існуюч|прикріп/i.test(
-            job.result?.scope ?? job.explanation ?? "",
-          )) ||
+      ((job.result?.provider !== "codex" &&
+        rows[0].reasons.includes("назва") &&
+        /наявн|існуюч|прикріп/i.test(
+          job.result?.scope ?? job.explanation ?? "",
+        )) ||
         (rows[0].score >= 7 && rows[0].reasons.length >= 2))
     );
   }
   function review(job: Job) {
-    if (suggestAttach(job)) pick(job);
+    if (isUpdate(job) && job.result) {
+      revise({
+        text: job.explanation || "",
+        target: proposal(job),
+        queued: { id: job.id, doc: job.result },
+        payment: matches.get(job.id),
+      });
+    } else if (suggestAttach(job)) pick(job);
     else if (job.result) edit(merged(job));
   }
   const [matching, pick] = useState<Job>();
@@ -283,7 +319,9 @@ export default function AIInbox({
     fail("");
   };
   async function send() {
-    if (editingDocument(text, !!files.length)) {
+    // Attached images must reach the multimodal planner before any record picker.
+    const images = files.filter((f) => !statement(f));
+    if (editingDocument(text, !!files.length, images.length)) {
       if (files.filter(statement).length > 4)
         throw Error("Додайте до чотирьох виписок.");
       revise({ text, files });
@@ -293,7 +331,6 @@ export default function AIInbox({
       await search();
       return;
     }
-    const images = files.filter((f) => !statement(f));
     if (images.length > 8) throw Error("Додайте до восьми фото за раз.");
     if (images.length && !state?.paired)
       throw Error("Для фото прив’яжіть сервер.");
@@ -363,7 +400,10 @@ export default function AIInbox({
           save={save}
           close={(saved) => {
             if (saved) {
-              if (revision.payment) removeRow(revision.payment.id);
+              if (revision.queued) {
+                consume(revision.queued.id);
+                void reload();
+              } else if (revision.payment) removeRow(revision.payment.id);
               else {
                 change([]);
                 type("");
@@ -575,9 +615,16 @@ export default function AIInbox({
                   </Button>
                 </DialogActions>
               </Dialog>
+              {jobs.some((j) => j.result?.provider === "local") && (
+                <Alert severity="warning">
+                  Codex CLI недоступний для частини документів. Локальне
+                  розпізнавання могло пропустити інструкції. Перевірте
+                  запропоновані дії.
+                </Alert>
+              )}
               {waiting && (
                 <Alert severity="info">
-                  Обробляю фото. Дочекайтеся звірки з випискою.
+                  Обробляю фото й повідомлення. Чернетки з’являться тут.
                 </Alert>
               )}
               <TableContainer
@@ -614,6 +661,7 @@ export default function AIInbox({
                       const r = matches.get(job.id),
                         d = job.draft,
                         v = job.result;
+                      const existing = proposal(job);
                       const title =
                         d?.service ||
                         d?.station ||
@@ -661,6 +709,47 @@ export default function AIInbox({
                                 </Typography>
                               </div>
                             </div>
+                            {v && job.state === "review" && (
+                              <Typography component="div" variant="caption">
+                                {v.provider === "codex"
+                                  ? "Codex CLI"
+                                  : v.provider === "local"
+                                    ? "Локальне розпізнавання"
+                                    : ""}
+                                {isUpdate(job) && (
+                                  <div>
+                                    {v.action === "edit_attach"
+                                      ? "Оновити й прикріпити фото"
+                                      : "Оновити запис"}{" "}
+                                    ·{" "}
+                                    {existing
+                                      ? [
+                                          existing.station ||
+                                            existing.visit?.service ||
+                                            existing.category,
+                                          dateLabel(existing.date),
+                                          money(existing.paid),
+                                        ].join(" · ")
+                                      : "Уточнити збіг"}
+                                  </div>
+                                )}
+                                {v.kind === "fuel" && (
+                                  <div>
+                                    {[
+                                      v.fuel_type,
+                                      v.liters && v.liters + " л",
+                                      v.gross_uah &&
+                                        "До знижки " + money(v.gross_uah),
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </div>
+                                )}
+                                {v.clarification && (
+                                  <div>{v.clarification}</div>
+                                )}
+                              </Typography>
+                            )}
                             {v && payments.length > 0 && !d && (
                               <details className="payment">
                                 <summary>
@@ -730,9 +819,13 @@ export default function AIInbox({
                                   : "Інша дата"
                                 : r && v?.date && delta === 0
                                   ? "Збігається"
-                                  : job.state === "review"
-                                    ? "Звірити"
-                                    : labels[job.state]}
+                                  : isUpdate(job)
+                                    ? existing
+                                      ? "Знайдено"
+                                      : "Уточнити"
+                                    : job.state === "review"
+                                      ? "Звірити"
+                                      : labels[job.state]}
                             </span>
                           </TableCell>
                           <TableCell align="right">
@@ -743,46 +836,59 @@ export default function AIInbox({
                                   size="small"
                                   disabled={busy}
                                   title={
-                                    suggestAttach(job)
-                                      ? "Звірити наявний запис"
-                                      : "Редагувати"
+                                    isUpdate(job)
+                                      ? "Переглянути зміни"
+                                      : suggestAttach(job)
+                                        ? "Звірити наявний запис"
+                                        : "Редагувати"
                                   }
                                   aria-label={
-                                    suggestAttach(job)
-                                      ? "Звірити наявний запис"
-                                      : "Редагувати"
+                                    isUpdate(job)
+                                      ? "Переглянути зміни"
+                                      : suggestAttach(job)
+                                        ? "Звірити наявний запис"
+                                        : "Редагувати"
                                   }
                                   onClick={() => review(job)}
                                 >
-                                  {suggestAttach(job) ? <Attach /> : <Pencil />}
+                                  {isUpdate(job) ? (
+                                    "Переглянути"
+                                  ) : suggestAttach(job) ? (
+                                    <Attach />
+                                  ) : (
+                                    <Pencil />
+                                  )}
                                 </Button>
-                                {!job.attach && v && job.state === "review" && (
-                                  <Button
-                                    size="small"
-                                    disabled={busy}
-                                    aria-label={
-                                      suggestAttach(job)
-                                        ? "Створити окремий запис"
-                                        : "Прикріпити"
-                                    }
-                                    title={
-                                      suggestAttach(job)
-                                        ? "Створити окремий запис"
-                                        : "Прикріпити"
-                                    }
-                                    onClick={() =>
-                                      suggestAttach(job)
-                                        ? edit(merged(job))
-                                        : pick(job)
-                                    }
-                                  >
-                                    {suggestAttach(job) ? (
-                                      <FilePlus />
-                                    ) : (
-                                      <Attach />
-                                    )}
-                                  </Button>
-                                )}
+                                {!isUpdate(job) &&
+                                  !job.attach &&
+                                  v &&
+                                  job.state === "review" && (
+                                    <Button
+                                      size="small"
+                                      disabled={busy}
+                                      aria-label={
+                                        suggestAttach(job)
+                                          ? "Створити окремий запис"
+                                          : "Прикріпити"
+                                      }
+                                      title={
+                                        suggestAttach(job)
+                                          ? "Створити окремий запис"
+                                          : "Прикріпити"
+                                      }
+                                      onClick={() =>
+                                        suggestAttach(job)
+                                          ? edit(merged(job))
+                                          : pick(job)
+                                      }
+                                    >
+                                      {suggestAttach(job) ? (
+                                        <FilePlus />
+                                      ) : (
+                                        <Attach />
+                                      )}
+                                    </Button>
+                                  )}
                               </>
                             )}
                             <Button
@@ -979,15 +1085,6 @@ export default function AIInbox({
               />
             ))}
           </Stack>
-          {!!files.length && (
-            <Button
-              size="small"
-              disabled={busy}
-              onClick={() => revise({ text, files })}
-            >
-              Звірити з наявним записом
-            </Button>
-          )}
           <div className="compose-actions">
             <Button
               component="label"

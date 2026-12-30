@@ -6,6 +6,8 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 
 def interpret(text):
+    from codex_bridge import split_history
+    text, _ = split_history(text)
     import lab
     keys = ['query', 'old', 'new']
     schema = dict(type='object', properties={k: dict(type='string') for k in keys},

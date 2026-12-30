@@ -1,6 +1,8 @@
+import { useHistory, HistoryBar, Transcript, type Chats } from "./History";
+import { pack } from "./conversation";
 import Photos from "./Photos";
 import DocRevision from "./DocRevision";
-import { Car, SquarePen } from "lucide-react";
+import { Car } from "lucide-react";
 import AIInbox from "./AIInbox";
 import type { Debit } from "./bank";
 import { wake } from "./wake";
@@ -34,6 +36,7 @@ const price = (n: number | null) =>
 const date = (v: string) => v.split("-").reverse().join(".");
 const example = "Купував фарби приблизно за 1 200 грн. Зміни суму на 1 475.";
 type Props = {
+  owner: string;
   active: boolean;
   client: SupabaseClient;
   reload: () => Promise<unknown>;
@@ -81,6 +84,22 @@ async function understand(
 }
 
 export default function Assistant(props: Props) {
+  const chat = useHistory(props.owner, props.car.vehicle_id);
+  // Keep statement candidates in memory only, isolated by conversation.
+  return (
+    <>
+      {chat.threads.map((t) => (
+        <Session
+          key={t.id}
+          chat={chat}
+          {...props}
+          active={props.active && chat.current.id === t.id}
+        />
+      ))}
+    </>
+  );
+}
+function Session(props: Props & { chat: Chats }) {
   const bank = useState<Debit[]>([]);
   const payments = useState<Record<string, string>>({});
   return props.active ? (
@@ -89,6 +108,7 @@ export default function Assistant(props: Props) {
 }
 
 function Chat({
+  chat,
   bank,
   payments,
   reload,
@@ -98,6 +118,7 @@ function Chat({
   save,
   saveBatch,
 }: Props & {
+  chat: Chats;
   payments: [
     Record<string, string>,
     React.Dispatch<React.SetStateAction<Record<string, string>>>,
@@ -121,6 +142,8 @@ function Chat({
     [editing, edit] = useState(false),
     [done, finish] = useState(""),
     [limit, more] = useState(4);
+  const [sending, setSending] = useState(false);
+  const turn = useRef("");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const vehicle = car.vehicle_id;
@@ -152,7 +175,9 @@ function Chat({
   async function search() {
     if (!text.trim() || busy || saving) return;
     const reply = text.trim();
-    const message = results ? (question + "\n" + reply).slice(-600) : reply;
+    const message = reply;
+    const id = (turn.current = crypto.randomUUID());
+    chat.add({ id, text: message, time: Date.now() });
     reset();
     ask(message);
     lock(true);
@@ -167,13 +192,7 @@ function Chat({
       let full: Expense[] | undefined;
       async function suggest(hint?: Hint) {
         const request = intent(message, hint);
-        if (results) {
-          const follow = intent(reply, hint);
-          request.next = follow.next ?? intent(question).next;
-          request.old = follow.old ?? intent(question).old;
-        }
         const p = plan(message, hint);
-        if (results && request.next && p.action === "find") p.action = "amount";
         const detailed =
           !!p.query ||
           !!p.start ||
@@ -195,15 +214,20 @@ function Chat({
         const candidates = report?.rows ?? rows;
         const ranked = rank(candidates, names, request);
         const filtered = report && (p.action !== "amount" || !request.old);
-        list(
-          filtered
-            ? candidates
-            : ranked.length
-              ? ranked
-              : candidates === rows
-                ? []
-                : candidates,
-        );
+        const found = filtered
+          ? candidates
+          : ranked.length
+            ? ranked
+            : candidates === rows
+              ? []
+              : candidates;
+        list(found);
+        chat.update(id, {
+          answer:
+            p.action === "total" && report
+              ? price(report.total) + " · Записів " + found.length
+              : "Знайдено записів · " + found.length,
+        });
         setFilter(p);
         summarize(p.action === "total" ? report : undefined);
         annotate(p.comment);
@@ -213,7 +237,11 @@ function Chat({
             : "",
         );
       }
-      const response = understand(client, message, control.signal);
+      const response = understand(
+        client,
+        pack(chat.current.turns, message),
+        control.signal,
+      );
       await suggest();
       if (control.signal.aborted) return;
       lock(false);
@@ -265,6 +293,7 @@ function Chat({
     fail("");
     try {
       await save({ ...event, vehicleId: vehicle });
+      chat.update(turn.current, { answer: "Зміни збережено" });
       finish(
         (filter?.action === "comment" ? "Коментар додано · " : "Збережено · ") +
           event.title +
@@ -348,15 +377,11 @@ function Chat({
           <Car size={17} />
           {car.vehicle_name} {car.plate}
         </span>
-        {question && (
-          <button className="plain" disabled={saving || busy} onClick={reset}>
-            <SquarePen />
-            Новий запит
-          </button>
-        )}
       </div>
+      <HistoryBar chat={chat} disabled={saving || busy || sending || !!item} />
       <Stack spacing={2} aria-live="polite">
-        {!question && !bank[0].length && (
+        <Transcript key={chat.current.id} turns={chat.current.turns} />
+        {!chat.current.turns.length && !question && !bank[0].length && (
           <>
             <div className="chat-intro">
               <div className="ai-name">
@@ -391,22 +416,6 @@ function Chat({
               </Stack>
             </div>
           </>
-        )}
-        {question && (
-          <Box
-            sx={{
-              alignSelf: "flex-end",
-              whiteSpace: "pre-wrap",
-              maxWidth: "94%",
-              p: 1.5,
-              bgcolor: "#e9eeff",
-              color: "text.primary",
-              borderRadius: 2,
-              overflowWrap: "anywhere",
-            }}
-          >
-            {question}
-          </Box>
         )}
         {busy && (
           <>
@@ -622,8 +631,13 @@ function Chat({
             </Button>
           </>
         )}
-        {!item && !done && !busy && (
+        {!item && !busy && (
           <AIInbox
+            chat={chat}
+            setSending={setSending}
+            clearSearch={() => {
+              if (question || done) reset();
+            }}
             journal={journal}
             bank={bank}
             payments={payments}
@@ -637,7 +651,14 @@ function Chat({
               const control = new AbortController();
               const timer = setTimeout(() => control.abort(), 18000);
               try {
-                return plan(msg, await understand(client, msg, control.signal));
+                return plan(
+                  msg,
+                  await understand(
+                    client,
+                    pack(chat.current.turns, msg),
+                    control.signal,
+                  ),
+                );
               } finally {
                 clearTimeout(timer);
               }

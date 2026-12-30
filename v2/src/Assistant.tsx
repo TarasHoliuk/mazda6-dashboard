@@ -84,7 +84,14 @@ async function understand(
 }
 
 export default function Assistant(props: Props) {
-  const chat = useHistory(props.owner, props.car.vehicle_id);
+  const chat = useHistory(
+    props.owner,
+    props.car.vehicle_id,
+    props.client,
+    props.active,
+  );
+  if (props.active && !chat.ready && chat.status !== "error")
+    return <LinearProgress aria-label="Завантаження історії" />;
   // Keep statement candidates in memory only, isolated by conversation.
   return (
     <>

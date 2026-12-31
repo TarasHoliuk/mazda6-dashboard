@@ -1,5 +1,5 @@
 import { classify, reviewGroups } from "./statementAI";
-import { charge, expenseAmount, documentWarning } from "./bank";
+import { paymentSearch, charge, expenseAmount, documentWarning } from "./bank";
 import type { Chats } from "./History";
 import { pack, unpack } from "./conversation";
 import { Check } from "lucide-react";
@@ -340,7 +340,9 @@ export default function AIInbox({
   }, [busy, seed, matching, waiting, revision]);
   // Reuse the job id when delivery succeeded but the network dropped the response.
   const submission = useRef<string | null>(null);
-  const [expanded, expand] = useState(false);
+  const [scope, showScope] = useState<"auto" | "review" | "duplicates" | "all">(
+    "auto",
+  );
   const [limit, more] = useState(15);
   const [bankRows, setBank] = bank;
 
@@ -364,22 +366,18 @@ export default function AIInbox({
   const duplicate = duplicateCheck(bankRows, car.ledger.items);
   const available = bankRows.filter((r) => !used.has(r));
   const suggested = available.filter((r) => r.category && !r.hidden);
-  const query = filter.toLowerCase().trim();
-  const candidatesBank = (expanded ? available : suggested).filter(
-    (r) =>
-      !query ||
-      [
-        r.name,
-        r.bank,
-        r.category,
-        r.date,
-        r.date.split("-").reverse().join("."),
-        r.paid.toFixed(2),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.replace(/(\d),(\d)/g, "$1.$2")),
-  );
+  const uncertain = (r: Debit) => !!r.suggested || r.category === "За описом";
+  const scopes = {
+    auto: suggested,
+    review: suggested.filter((r) => uncertain(r) && !duplicate(r)),
+    duplicates: suggested.filter(duplicate),
+    all: available,
+  };
+  const query = filter.trim();
+  const found = paymentSearch(query);
+  const candidatesBank = (
+    scope === "auto" && query ? available : scopes[scope]
+  ).filter(found);
   const eligible = (r: Debit) => !!r.category && !duplicate(r);
   const chosen = available.filter((r) => checked.includes(r.id) && eligible(r));
   const selectable = candidatesBank.filter(
@@ -389,6 +387,7 @@ export default function AIInbox({
   const batchSum =
     chosen.reduce((sum, r) => sum + Math.round(r.paid * 100), 0) / 100;
   function resetBankControls() {
+    showScope("auto");
     check([]);
     filterBy("");
     more(15);
@@ -514,7 +513,6 @@ export default function AIInbox({
     });
     submission.current = null;
     clearSearch();
-    expand(false);
     change([]);
     type("");
     more(15);
@@ -617,22 +615,9 @@ export default function AIInbox({
                 flexWrap="wrap"
               >
                 <Typography variant="subtitle1" fontWeight={700}>
-                  Чернетки · {jobs.length + candidatesBank.length}
+                  {scope === "all" || query ? "Результати" : "Чернетки"} ·{" "}
+                  {jobs.length + candidatesBank.length}
                 </Typography>
-                {!!bankRows.length && (
-                  <Button
-                    size="small"
-                    onClick={() => {
-                      expand(!expanded);
-                      filterBy("");
-                      more(15);
-                    }}
-                  >
-                    {expanded
-                      ? "Лише авто"
-                      : "Усі списання (" + available.length + ")"}
-                  </Button>
-                )}
               </Stack>
               {!!bankRows.length && (
                 <Stack spacing={1} sx={{ my: 1 }}>
@@ -642,6 +627,28 @@ export default function AIInbox({
                     {dateLabel(bankRows[bankRows.length - 1].date)} –{" "}
                     {dateLabel(bankRows[0].date)}
                   </Typography>
+                  <Stack direction="row" gap={0.75} flexWrap="wrap">
+                    {(
+                      [
+                        ["auto", "Автовитрати"],
+                        ["review", "Уточнити"],
+                        ["duplicates", "Можливі повтори"],
+                        ["all", "Усі списання"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <Chip
+                        key={key}
+                        label={label + " · " + scopes[key].length}
+                        color={scope === key ? "primary" : "default"}
+                        aria-pressed={scope === key}
+                        onClick={() => {
+                          showScope(key);
+                          filterBy("");
+                          more(15);
+                        }}
+                      />
+                    ))}
+                  </Stack>
                   {reviewGroups(candidatesBank.filter(eligible)).map(
                     ({ items, category }) => {
                       const ids = new Set(items.map((x) => x.id));
@@ -689,8 +696,12 @@ export default function AIInbox({
                   <TextField
                     size="small"
                     type="search"
-                    label="Пошук у виписках"
-                    placeholder="Назва, банк, дата або сума"
+                    label={
+                      scope === "auto" || scope === "all"
+                        ? "Пошук у всіх списаннях"
+                        : "Пошук у вибраній групі"
+                    }
+                    placeholder="Наприклад, 13.06 магазин 1 200,00"
                     value={filter}
                     onChange={(e) => {
                       filterBy(e.target.value);
@@ -1205,6 +1216,55 @@ export default function AIInbox({
                               </Typography>
                             </div>
                           </div>
+                          {!duplicate(r) && (!r.category || uncertain(r)) && (
+                            <TextField
+                              select
+                              size="small"
+                              value=""
+                              disabled={busy || waiting || !state}
+                              sx={{ width: "100%", maxWidth: 240, my: 0.5 }}
+                              slotProps={{
+                                select: { native: true },
+                                htmlInput: {
+                                  "aria-label": "Категорія платежу " + r.name,
+                                },
+                              }}
+                              onChange={(e) => {
+                                const category = e.target.value;
+                                if (!category) return;
+                                setBank((prev) =>
+                                  prev.map((x) =>
+                                    x.id === r.id
+                                      ? {
+                                          ...x,
+                                          category,
+                                          reason: "Категорію вибрано вручну",
+                                          suggested: true,
+                                        }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                            >
+                              <option value="">Вказати категорію…</option>
+                              {[
+                                "Аксесуари",
+                                "Догляд за авто",
+                                "Шини",
+                                "Паркування",
+                                "Запчастини",
+                                "Обслуговування",
+                                "Автомийка",
+                                "Страхування",
+                                "АЗС",
+                                "Інше",
+                              ].map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </TextField>
+                          )}
                           <Button
                             size="small"
                             startIcon={<FilePenLine size={14} />}

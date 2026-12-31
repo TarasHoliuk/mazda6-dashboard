@@ -178,3 +178,16 @@ import {
   assert.equal(packets.flat().length, 100);
   assert(packets.every((p) => encodeGroup(p).length <= 600));
 }
+import { paymentSearch } from "../src/bank.ts";
+{
+  const row = {
+    ...rows[0],
+    name: "Магазин товарів",
+    date: "2026-04-12",
+    paid: 1250.55,
+    category: "",
+  };
+  assert(paymentSearch("12.04 магазин 1 250,55")(row));
+  assert(paymentSearch("1250.55 МАГАЗИН")(row));
+  assert(!paymentSearch("12.04 інший 1250")(row));
+}

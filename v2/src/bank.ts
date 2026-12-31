@@ -352,3 +352,28 @@ export function duplicateCheck(rows: Debit[], ledger: Expense[]) {
   return (r: Debit) =>
     repeats.has(key(r)) || (r.category === "АЗС" && fuelDays.has(r.date));
 }
+
+// Search locally across statement fields, independent of token order.
+export function paymentSearch(input: string) {
+  const normalize = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/(\d),(\d)/g, "$1.$2")
+      .replace(/(\d)[ \u00a0\u202f](?=\d{3}(?:\.|$))/g, "$1");
+  const tokens = normalize(input.trim()).split(/\s+/).filter(Boolean);
+  return (r: Debit) => {
+    if (!tokens.length) return true;
+    const fields = [
+      r.name,
+      r.bank,
+      r.category,
+      r.date,
+      r.date.split("-").reverse().join("."),
+      r.paid.toFixed(2),
+      r.time,
+    ].map((s) => normalize(s || ""));
+    return tokens.every((token) =>
+      fields.some((field) => field.includes(token)),
+    );
+  };
+}

@@ -654,6 +654,15 @@ function Chat({
             save={save}
             saveBatch={saveBatch}
             search={search}
+            bankSemantic={async (msg) => {
+              const control = new AbortController();
+              const timer = setTimeout(() => control.abort(), 118000);
+              try {
+                return await understand(client, msg, control.signal);
+              } finally {
+                clearTimeout(timer);
+              }
+            }}
             bankPlan={async (msg) => {
               const control = new AbortController();
               const timer = setTimeout(() => control.abort(), 18000);

@@ -1,3 +1,4 @@
+import { expenseAmount } from "./bank.ts";
 import type { Expense } from "./types.ts";
 import { startDraft, lineTotal } from "./eventDraft.ts";
 const normalize = (s: string) =>
@@ -12,15 +13,23 @@ export function editingDocument(
 ) {
   if (imageCount > 0) return false;
   const s = normalize(text);
+  // A bank import needs no target. Only an explicit single-record edit opens the picker.
+  if (files)
+    return (
+      /(?:виправ|змін|редаг|онов|звір|доповн|заповн|уточн|перерах)\S*.{0,65}?(?:запис(?:у|і|ом|а)?|візит(?:у|і|ом|а)?)(?: |$)/u.test(
+        s,
+      ) &&
+      !/(?:всі|усі|кожн|з нуля|перше наповнення|без змін|лише прикріп|тільки прикріп)/u.test(
+        s,
+      )
+    );
   return (
     /редаг|виправ|змін|уточн|перерах|звір|заповн|онов|доповн|розпиш|скориг|розбий|додай.*(?:запису|візиту)/u.test(
       s,
     ) &&
-    (files
-      ? /запис|наявн|існуюч|візит|виправ|редаг|змін|перерах/u.test(s)
-      : /фото|документ|вкладен|прикріп|зображен|скрин|скрін|чек|накладн|позиці|виписк|акт[ауі ]/u.test(
-          s,
-        )) &&
+    /фото|документ|вкладен|прикріп|зображен|скрин|скрін|чек|накладн|позиці|виписк|акт[ауі ]/u.test(
+      s,
+    ) &&
     !/лише прикріп|тільки прикріп|без змін/u.test(s)
   );
 }
@@ -157,8 +166,10 @@ export function propose(
     : null;
   const invoice = docs.length === 1 ? doc?.paid : null;
   const total =
-    payment?.paid ??
-    (parts.length || labor.length ? (sum ?? invoice) : invoice);
+    payment && docs.length === 1
+      ? expenseAmount(doc, payment.paid)
+      : (payment?.paid ??
+        (parts.length || labor.length ? (sum ?? invoice) : invoice));
   if (!detailsOnly && total != null && (!fields || fields.includes("paid")))
     d.paid = num(total);
   if (

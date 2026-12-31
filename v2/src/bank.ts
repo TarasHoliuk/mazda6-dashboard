@@ -2,6 +2,9 @@ import { readCsv } from "./importRecords.ts";
 import type { Expense } from "./types.ts";
 
 export type Debit = {
+  mcc?: string;
+  transfer?: boolean;
+  reason?: string;
   hidden?: boolean;
   bank?: string;
   time?: string;
@@ -140,6 +143,10 @@ export function table(rows: string[][]) {
       out.push({
         ...item,
         bank,
+        mcc: row[m]?.trim(),
+        transfer:
+          /переказ|платежі за реквізитами/i.test(row[g] || "") ||
+          /^(4829|6012|653[0-9])$/.test(row[m] || ""),
         time: row[d]?.match(/\b\d{2}:\d{2}(?::\d{2})?\b/)?.[0],
         suggested:
           !!item.category && !category(item.name, row[m]?.trim() || "", ""),
@@ -179,14 +186,49 @@ export function pdfDebits(lines: string[]) {
   }
   return out;
 }
+type DocumentAmount = Pick<Expense, "paid" | "kind"> & {
+  receipt_total?: number | null;
+};
+// The bank sees the full receipt. The vehicle journal tracks only the fuel line.
+export function charge(d: DocumentAmount) {
+  const full = d.receipt_total;
+  return d.kind === "fuel" &&
+    full != null &&
+    Number.isFinite(full) &&
+    full > 0 &&
+    (d.paid == null || full >= d.paid)
+    ? full
+    : d.paid;
+}
+export function expenseAmount(d: DocumentAmount, bankPaid: number) {
+  return d.kind === "fuel" && charge(d) !== d.paid ? d.paid : bankPaid;
+}
+export function documentWarning(
+  message: string | undefined,
+  hasStatement: boolean,
+) {
+  if (!hasStatement || !message) return message;
+  return message
+    .split(/(?<=[.!?])\s+/u)
+    .filter(
+      (s) =>
+        !(
+          /виписк/iu.test(s) &&
+          /немає|не надан|не бачу|відсутн|не додан|не прикріп|не передан/iu.test(
+            s,
+          )
+        ),
+    )
+    .join(" ");
+}
 export function reconcile(rows: Debit[], docs: Expense[]) {
   const matched = new Map<string, Debit>();
   // Only mutual, unique matches. Never combine two charges based on the date alone.
   const possible = docs.map((doc) =>
     rows.filter((r) => {
+      const total = charge(doc);
       const amount =
-        doc.paid != null &&
-        Math.round(doc.paid * 100) === Math.round(r.paid * 100);
+        total != null && Math.round(total * 100) === Math.round(r.paid * 100);
       const same = doc.date === r.date;
       const label = (doc.visit?.service || doc.station || doc.title || "")
         .toLowerCase()
@@ -194,7 +236,7 @@ export function reconcile(rows: Debit[], docs: Expense[]) {
         .some((t) => t.length >= 3 && r.name.toLowerCase().includes(t));
       return (
         (amount && same) ||
-        (label && ((amount && !doc.date) || (same && doc.paid == null)))
+        (label && ((amount && !doc.date) || (same && total == null)))
       );
     }),
   );
@@ -262,8 +304,9 @@ export function selectDebits(
       (period.end && r.date > period.end);
     const excluded =
       only &&
-      r.category !==
-        (/сто|ремонт|сервіс/u.test(only) ? "Обслуговування" : "АЗС");
+      (/сто|ремонт|сервіс/u.test(only)
+        ? !["Обслуговування", "Шини", "Запчастини"].includes(r.category)
+        : r.category !== "АЗС");
     return {
       ...r,
       hidden: Boolean(outside || excluded),
@@ -301,5 +344,11 @@ export function duplicateCheck(rows: Debit[], ledger: Expense[]) {
     if (seen.has(k)) repeats.add(k);
     seen.add(k);
   }
-  return (r: Debit) => repeats.has(key(r));
+  const fuelDays = new Set(
+    ledger
+      .filter((x) => x.kind === "fuel" || x.category === "АЗС")
+      .map((x) => x.date),
+  );
+  return (r: Debit) =>
+    repeats.has(key(r)) || (r.category === "АЗС" && fuelDays.has(r.date));
 }

@@ -104,3 +104,77 @@ assert.equal(mergeDebits(example, example).length, 4100);
 console.log(
   "PASS multi-bank UAH amounts, auto suggestions, large overlapping exports, repeated purchases",
 );
+
+import { charge, expenseAmount, documentWarning } from "../src/bank.ts";
+import {
+  batches,
+  classify,
+  encodeGroup,
+  reviewGroups,
+} from "../src/statementAI.ts";
+{
+  const row = { ...rows[0], name: "АЗС", category: "АЗС", paid: 3364 };
+  const doc = {
+    ...seedDebit(row),
+    kind: "fuel",
+    paid: 3279.87,
+    receipt_total: 3364,
+  };
+  assert.equal(charge(doc), 3364);
+  assert.equal(expenseAmount(doc, 3364), 3279.87);
+  assert.equal(reconcile([row], [doc]).size, 1);
+  assert.equal(reconcile([row, row], [doc]).size, 0);
+  assert(duplicateCheck([row], [doc])(row));
+  assert.equal(
+    documentWarning("Виписки немає. Немає дати.", true),
+    "Немає дати.",
+  );
+  const payments = [1, 2, 3].map((n) => ({
+    ...row,
+    id: String(n),
+    date: "2026-0" + n + "-11",
+    transfer: true,
+    name: "Ім’я 123456",
+    category: "",
+  }));
+  const input = [
+    ...payments,
+    { ...row, id: "d", category: "", name: "Аванс за шини" },
+    { ...row, id: "n", category: "", name: "NovaPay" },
+    { ...row, id: "a", paid: 220 },
+  ];
+  const out = await classify(input, async (wire) => {
+    assert(!/Ім’я|123456|3364|2026|NovaPay/u.test(wire));
+    return {
+      provider: "codex",
+      classes: JSON.parse(wire.slice(7)).map(() => "review"),
+    };
+  });
+  assert.equal(out.success, 1);
+  assert(out.rows.every((x) => x.suggested));
+  assert.deepEqual(
+    reviewGroups(out.rows).map((g) => g.items.length),
+    [3, 2],
+  );
+  for (const bad of [
+    null,
+    { classes: ["other"], provider: "codex" },
+    { classes: ["bad"], provider: "codex" },
+  ])
+    assert.equal((await classify(input, async () => bad)).success, 0);
+  assert.equal(
+    (
+      await classify(input, async () => {
+        throw Error();
+      })
+    ).success,
+    0,
+  );
+  const packets = batches(
+    new Map(
+      Array.from({ length: 100 }, (_, i) => ["тест ".repeat(10) + i, []]),
+    ),
+  );
+  assert.equal(packets.flat().length, 100);
+  assert(packets.every((p) => encodeGroup(p).length <= 600));
+}

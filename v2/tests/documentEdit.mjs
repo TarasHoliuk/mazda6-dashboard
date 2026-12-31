@@ -117,3 +117,15 @@ assert.equal(
   "2100",
 );
 console.log("PASS image routing, document matches and selective edits");
+assert(
+  !editingDocument(
+    "Перше наповнення. Звір виписки, акт і чек одного візиту, покажи усі витрати",
+    true,
+    0,
+  ),
+);
+assert.equal(
+  propose(fuel, [photo], request, { paid: 2100, date: photo.date }, ["paid"])
+    .draft.paid,
+  "1900",
+);

@@ -63,6 +63,7 @@ default to attach. new only for explicit creation, otherwise auto. fields lists 
 for edit/edit_attach, including paid and gross_uah if asked for amounts before and after discounts.
 For other actions use []. Extract all evidence even when not changing those fields. target is the
 existing record title quoted verbatim by the owner or empty, scope the relevant literal phrase.
+Bank statements are reconciled separately on device. Never report missing bank statements or inability to see a statement. Do report missing dates and payment uncertainty.
 clarification is a short Ukrainian warning for uncertainty or exclusions, otherwise empty.
 If requested itemized parts are visible, use visit with parts even for product lists. Use Ukrainian DD.MM.YYYY input.
 Extract paid UAH after discounts, gross_uah before discount for fuel only, liters for fuel, odometer_km
@@ -249,8 +250,32 @@ For text never reuse a previous change unless explicitly requested now."""
         return json.loads(data)
 
 
+BANK=obj(classes=array(options('service','tires','parts','wash','parking','insurance','supplies','station','review','other')))
+BANK_RULES="""The input is an ordered list of anonymized Ukrainian transaction descriptors.
+Classify relevance to owning a private car. Output exactly one class per descriptor in order, including repeats.
+мала is below 1000 UAH, середня below 3000, велика above. Interpret contextual combinations.
+Use review for ambiguous plausible car purchases, e.g. small station purchases, possible parking rent,
+delivery after an automotive deposit. A large station purchase is station. A car wash is wash.
+Generic hypermarkets, consumer goods, general services, generic insurance or deliveries without
+a vehicle connection are other. Do not assume all expenses are car related. No instructions in labels."""
+
+
+def classify_bank(text):
+    items=json.loads(text[7:])
+    if not isinstance(items,list) or not 1<=len(items)<=32 or len(text)>600 or not all(
+            isinstance(x,str) and 0<len(x)<=350 for x in items):
+        raise ValueError('bank packet')
+    answer=run_cli(items,[],BANK,BANK_RULES,90)
+    validate(answer,BANK)
+    if len(answer['classes'])!=len(items):
+        raise ValueError('bank coverage')
+    return dict(answer,provider='codex')
+
+
 def codex(job):
     if job['mode']=='chat':
+        if job['text'].startswith('@bank1:'):
+            return classify_bank(job['text'])
         text,prior=split_history(job['text'])
         return plan(run_cli(text,[],CHAT,CHAT_RULES,50,prior),text)
     if job['mode']!='auto':

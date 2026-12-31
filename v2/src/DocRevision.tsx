@@ -21,7 +21,7 @@ import { editPrompt, matchTitles, propose } from "./documentEdit";
 import { Thumbnails } from "./DocumentPhotos";
 import { encode } from "./documentImage";
 import { readBank, statement } from "./statement";
-import { mergeDebits, type Debit } from "./bank";
+import { charge, documentWarning, mergeDebits, type Debit } from "./bank";
 import EventEditor from "./EventEditor";
 import { wake } from "./wake";
 export type Revision = {
@@ -129,8 +129,9 @@ export default function DocRevision({
       queued ? undefined : pay,
       queued?.doc.fields,
     );
-    if (queued?.doc.clarification) next.warnings.push(queued.doc.clarification);
-    if (queued && pay && pay.paid !== queued.doc.paid)
+    const warning = documentWarning(queued?.doc.clarification, !!pay);
+    if (warning) next.warnings.push(warning);
+    if (queued && pay && pay.paid !== charge(queued.doc))
       next.warnings.push(
         "Списання " +
           pay.paid +

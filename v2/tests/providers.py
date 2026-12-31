@@ -70,3 +70,14 @@ with patch.object(b,'run_cli',return_value={'groups':[g]}) as cli:
     b.codex(dict(mode='auto',explanation=raw,photos=['current']))
     assert cli.call_args.args[:2]==('Те саме',['current'])
     assert cli.call_args.args[-1][0]['request']=='OKKO'
+
+with patch.object(b, 'run_cli', return_value={'classes':['parking']}) as run:
+    result=b.codex({'mode':'chat','text':'@bank1:["авто паркінг мала"]'})
+    assert result=={'provider':'codex','classes':['parking']}
+    assert run.call_args.args[1]==[]
+    try:
+        b.classify_bank('@bank1:["one","two"]')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('missing class')

@@ -1,3 +1,5 @@
+import { classify, reviewGroups } from "./statementAI";
+import { charge, expenseAmount, documentWarning } from "./bank";
 import type { Chats } from "./History";
 import { pack, unpack } from "./conversation";
 import { Check } from "lucide-react";
@@ -95,6 +97,7 @@ export default function AIInbox({
   save,
   saveBatch,
   search,
+  bankSemantic,
   bankPlan,
   text,
   type,
@@ -113,11 +116,13 @@ export default function AIInbox({
   bank: [Debit[], React.Dispatch<React.SetStateAction<Debit[]>>];
   saveBatch: (rows: Expense[]) => Promise<void>;
   save: (entry: Expense) => Promise<void>;
+  bankSemantic: (text: string) => Promise<unknown>;
   bankPlan: (text: string) => Promise<Plan>;
   search: () => Promise<void>;
   text: string;
   type: (v: string) => void;
 }) {
+  const [analysis, describe] = useState("");
   const [revision, revise] = useState<Revision>();
   const [state, set] = useState<Status>(),
     [pair, code] = useState("");
@@ -211,7 +216,9 @@ export default function AIInbox({
       Object.keys(errors).length ||
       job.result.clarification ||
       car.ledger.items.some(
-        (x) => x.date === event.date && x.paid === event.paid,
+        (x) =>
+          x.date === event.date &&
+          (x.paid === event.paid || x.paid === charge(doc)),
       ) ||
       odometerWarning(event, car.ledger.items) ||
       (matches.has(job.id) &&
@@ -402,7 +409,13 @@ export default function AIInbox({
     return {
       ...job.result!,
       id: job.id,
-      ...(r ? { source: r.bank || "Картка", date: r.date, paid: r.paid } : {}),
+      ...(r
+        ? {
+            source: r.bank || "Картка",
+            date: r.date,
+            paid: expenseAmount(job.result!, r.paid),
+          }
+        : {}),
     };
   }
   function consume(jobId: string) {
@@ -448,9 +461,24 @@ export default function AIInbox({
     }
     if (mergeDebits(bankRows, rows).length > 5000)
       throw Error("У чаті може бути до 5 000 списань. Зменште період виписки.");
+    const photos: string[] = [];
+    for (const file of images) photos.push(await encode(file));
+    let detail = "";
+    if (rows.length) {
+      describe("Аналізую ознаки платежів…");
+      const ai = await classify(rows, state?.paired ? bankSemantic : undefined);
+      rows = ai.rows;
+      detail =
+        ai.count === 0
+          ? "Локальний відбір"
+          : ai.success === ai.count
+            ? "Codex CLI · аналіз знеособлених ознак"
+            : ai.success
+              ? "Частковий аналіз Codex · решта локально"
+              : "Локальний відбір · Codex недоступний";
+      describe(detail);
+    }
     if (images.length) {
-      const photos = [];
-      for (const f of images) photos.push(await encode(f));
       const j = (submission.current ??= crypto.randomUUID());
       const data = await rpc("submit", {
         j,
@@ -463,7 +491,11 @@ export default function AIInbox({
       void wake(client);
     }
     const period =
-      rows.length && !images.length && text.trim() && state?.paired
+      rows.length &&
+      !images.length &&
+      text.trim() &&
+      state?.paired &&
+      /період|місяц|тижд|року|квартал|торік|минул|від |з [0-9]/iu.test(text)
         ? await bankPlan(text)
         : plan(text);
     const picked = selectDebits(rows, text, period);
@@ -478,7 +510,7 @@ export default function AIInbox({
       photos: images.length,
       answer: images.length
         ? "Надіслано на обробку"
-        : "Відібрано списань · " + picked.length,
+        : "Прочитано списань · " + picked.length + " · " + detail,
     });
     submission.current = null;
     clearSearch();
@@ -610,6 +642,50 @@ export default function AIInbox({
                     {dateLabel(bankRows[bankRows.length - 1].date)} –{" "}
                     {dateLabel(bankRows[0].date)}
                   </Typography>
+                  {reviewGroups(candidatesBank.filter(eligible)).map(
+                    ({ items, category }) => {
+                      const ids = new Set(items.map((x) => x.id));
+                      const next = [...new Set([...checked, ...ids])];
+                      return (
+                        <details key={items[0].id} className="payment">
+                          <summary>
+                            {category === "Шини"
+                              ? "Аванс і можлива доставка шин"
+                              : "Регулярні перекази · паркомісце?"}{" "}
+                            · {items.length}
+                          </summary>
+                          {items.map((x) => (
+                            <Typography
+                              key={x.id}
+                              variant="body2"
+                              sx={{ overflowWrap: "anywhere" }}
+                            >
+                              {dateLabel(x.date)} · {x.name} · {money(x.paid)}
+                            </Typography>
+                          ))}
+                          <Button
+                            disabled={busy || waiting || next.length > 500}
+                            onClick={() => {
+                              setBank((prev) =>
+                                prev.map((x) =>
+                                  ids.has(x.id)
+                                    ? {
+                                        ...x,
+                                        category,
+                                        reason: "Категорію вибрано вручну",
+                                      }
+                                    : x,
+                                ),
+                              );
+                              check(next);
+                            }}
+                          >
+                            Вибрати як «{category}» для перевірки
+                          </Button>
+                        </details>
+                      );
+                    },
+                  )}
                   <TextField
                     size="small"
                     type="search"
@@ -793,13 +869,13 @@ export default function AIInbox({
                           x === r ||
                           (!used.has(x) &&
                             (x.date === v?.date ||
-                              x.paid === v?.paid ||
+                              (v && x.paid === charge(v)) ||
                               x.category)),
                       );
                       const delta =
-                        r && v && v.paid != null
+                        r && v && charge(v) != null
                           ? Math.abs(
-                              Math.round(v.paid * 100) -
+                              Math.round(charge(v)! * 100) -
                                 Math.round(r.paid * 100),
                             ) / 100
                           : null;
@@ -863,9 +939,42 @@ export default function AIInbox({
                                       .join(" · ")}
                                   </div>
                                 )}
-                                {v.clarification && (
-                                  <div>{v.clarification}</div>
+                                {documentWarning(
+                                  v.clarification,
+                                  !!bankRows.length,
+                                ) && (
+                                  <div>
+                                    {documentWarning(
+                                      v.clarification,
+                                      !!bankRows.length,
+                                    )}
+                                  </div>
                                 )}
+                                {charge(v) !== v.paid && (
+                                  <div>
+                                    Чек {money(charge(v))} · пальне{" "}
+                                    {money(v.paid)}
+                                    {v.paid != null &&
+                                      " · інші товари " +
+                                        money(
+                                          (charge(v)! * 100 - v.paid * 100) /
+                                            100,
+                                        )}
+                                  </div>
+                                )}
+                                {!isUpdate(job) &&
+                                  v.date &&
+                                  v.paid != null &&
+                                  car.ledger.items.some(
+                                    (e) =>
+                                      e.date === v.date &&
+                                      (e.paid === v.paid ||
+                                        e.paid === charge(v)),
+                                  ) && (
+                                    <div>
+                                      Можливий повтор · звірте з журналом
+                                    </div>
+                                  )}
                               </Typography>
                             )}
                             {v && payments.length > 0 && !d && (
@@ -899,15 +1008,16 @@ export default function AIInbox({
                             )}
                             {r &&
                               v &&
-                              ((v.paid != null && v.paid !== r.paid) ||
+                              ((charge(v) != null && charge(v) !== r.paid) ||
                                 (v.date && v.date !== r.date)) && (
                                 <Typography
                                   color="warning.main"
                                   variant="caption"
                                   display="block"
                                 >
-                                  Є розбіжність. Для нового запису візьмемо дату
-                                  й суму з виписки.
+                                  {charge(v) !== v.paid
+                                    ? "Списання не збігається з чеком. Перевірте платіж, до журналу піде тільки пальне."
+                                    : "Є розбіжність. Для нового запису візьмемо дату й суму з виписки."}
                                 </Typography>
                               )}
                           </TableCell>
@@ -1087,6 +1197,11 @@ export default function AIInbox({
                               <Typography display="block" variant="caption">
                                 {dateLabel(r.date)} · {r.category || "Інше"} ·
                                 {r.bank || "Виписка"} {r.time}
+                                {r.reason && (
+                                  <span style={{ display: "block" }}>
+                                    {r.reason}
+                                  </span>
+                                )}
                               </Typography>
                             </div>
                           </div>
@@ -1252,9 +1367,15 @@ export default function AIInbox({
               {busy ? "…" : <ArrowUp size={20} />}
             </Button>
           </div>
+          {analysis && (busy || bankRows.length > 0) && (
+            <Typography role="status" variant="caption">
+              {analysis}
+            </Typography>
+          )}
           <Typography variant="caption" color="text.secondary">
             До 8 фото · Виписка CSV, XLSX або текстовий PDF. Фото й текст запиту
-            отримує OpenAI. Файли виписок обробляються у браузері.
+            отримує OpenAI. Виписки залишаються у браузері. Codex отримує
+            знеособлені ознаки платежів без імен, дат і точних сум.
           </Typography>
         </Stack>
       </Stack>

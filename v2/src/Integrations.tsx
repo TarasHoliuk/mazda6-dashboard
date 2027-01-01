@@ -60,7 +60,7 @@ export default function Integrations({
         <Tooltip
           enterDelay={100}
           enterTouchDelay={0}
-          title="Щодня о 23:00 за київським часом, навіть якщо сайт закритий. Попередні файли неактивних авто залишаються на диску."
+          title="Зміни копіюються навіть із закритою вкладкою. Щодня о 23:00 за Києвом перевіряємо, чи потрібна резервна копія. Файли неактивних авто залишаються на диску."
         >
           <IconButton
             size="small"
@@ -73,8 +73,8 @@ export default function Integrations({
       </Stack>
       <Typography variant="body2" color="text.secondary">
         Після підключення створимо в папці «Відмітка» окремий CSV для кожного
-        активного авто. Оновлюємо копію щодня о 23:00 за Києвом. Зміни з диска
-        до журналу не потрапляють.
+        активного авто. Автоматично оновлюємо копію після збереження змін у
+        журналі. Зміни з диска до журналу не потрапляють.
       </Typography>
       {!client ? (
         <Typography>Доступно після входу.</Typography>
@@ -95,6 +95,11 @@ export default function Integrations({
                   status.count
                 : "Успішних копій ще немає."}
           </Typography>
+          {status.pending && !status.failed && !status.busy && (
+            <Alert severity="info">
+              Зміни в черзі. Копію оновимо автоматично.
+            </Alert>
+          )}
           {status.busy ? (
             <Alert severity="info">
               Копіювання вже триває. Оновіть стан за хвилину.
@@ -102,9 +107,10 @@ export default function Integrations({
           ) : (
             status.failed && (
               <Alert severity="warning">
-                Не вдалося оновити всі файли. Переконайтеся, що папка «Відмітка»
-                та CSV приватні, і повторіть спробу. Якщо доступ відкликано,
-                відключіть Google Drive та підключіть знову.
+                Не вдалося оновити всі файли. Повторимо автоматично приблизно
+                через 10 хвилин. Переконайтеся, що папка «Відмітка» та CSV
+                приватні, і повторіть спробу. Якщо доступ відкликано, відключіть
+                Google Drive та підключіть знову.
               </Alert>
             )
           )}
@@ -159,15 +165,20 @@ export default function Integrations({
         </Alert>
       )}
       {error && <Alert severity="warning">{error}</Alert>}
-      {client && (error || status?.busy || (status && !status.clientId)) && (
-        <Button
-          variant="outlined"
-          disabled={!!busy}
-          onClick={() => change("status")}
-        >
-          {busy === "status" ? "Перевіряємо…" : "Оновити стан"}
-        </Button>
-      )}
+      {client &&
+        (error ||
+          status?.busy ||
+          status?.pending ||
+          status?.failed ||
+          (status && !status.clientId)) && (
+          <Button
+            variant="outlined"
+            disabled={!!busy}
+            onClick={() => change("status")}
+          >
+            {busy === "status" ? "Перевіряємо…" : "Оновити стан"}
+          </Button>
+        )}
     </Stack>
   );
 }

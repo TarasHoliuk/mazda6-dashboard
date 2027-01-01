@@ -5,6 +5,7 @@ export type Status = {
   clientId?: string;
   last?: string | null;
   busy?: boolean;
+  pending?: boolean;
   failed?: boolean;
   count?: number | null;
 };

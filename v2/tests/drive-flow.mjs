@@ -84,7 +84,11 @@ await db.exec(`
   create function autostat_private.snapshot(uid uuid) returns table(id uuid,label text,items json)
     language sql as $$select id,label,json_build_array(json_build_object('title',label,'tags','[]'::json,'comments','[]'::json,'parts','[]'::json,'kind','expense'))
     from cars where owner_id=uid order by label$$;
+  create table public.expenses(owner_id uuid, title text);
+  create table public.vehicles(owner_id uuid, vehicle_name text, active boolean);
   create view autostat_private.due_exports as select owner_id,provider from autostat_private.cloud_exports where failed;
+  ${(await readFile(new URL("../backend/v17.sql", import.meta.url), "utf8")).split("-- Keep the existing")[0]}
+  commit;
 `);
 function query(conn) {
   return async (parts, ...values) =>
@@ -195,8 +199,43 @@ try {
   assert.equal(failed.count, 2);
   fail = null;
   await call(null, "run", 200, "job");
+  assert.equal((await call(alice, "status")).failed, true);
+  await sql`update autostat_private.cloud_exports set attempted=now()-interval '10 minutes' where owner_id=${alice}`;
+  await call(null, "run", 200, "job");
   assert.equal((await call(alice, "status")).failed, false);
+  await sql`insert into public.expenses select ${alice}::uuid,'import' from generate_series(1,100)`;
+  const ticket = async () =>
+    (
+      await sql`select ticket from autostat_private.drive_pending where owner_id=${alice}`
+    )[0]?.ticket;
+  const firstTicket = await ticket();
+  assert.ok(firstTicket);
+  assert.equal(
+    (await sql`select * from autostat_private.drive_pending`).length,
+    1,
+  );
+  await sql`update public.expenses set title='edit'`;
+  assert.notEqual(await ticket(), firstTicket);
+  await sql`delete from public.expenses`;
+  await sql`update cars set label='Newest' where label='A1'`;
+  const before = writes.length;
+  await call(null, "run", 200, "job");
+  assert.equal(writes.length, before);
+  assert.equal((await call(alice, "status")).pending, true);
+  assert.equal((await call(bob, "status")).pending, false);
+  await sql`update autostat_private.drive_pending set ready_at=now()-interval '1 minute'`;
+  await call(null, "run", 200, "job");
+  assert.equal(writes.length, before + 2);
+  assert.equal(writes.at(-1).method, "PATCH");
+  assert.ok(writes.at(-1).body.includes("Newest"));
+  assert.equal(await ticket(), undefined);
+  await sql`insert into public.vehicles values(${alice},'test',true)`;
+  const starting = await ticket();
+  await sql`update public.vehicles set active=false`;
+  await sql`delete from autostat_private.drive_pending where ticket=${starting}`;
+  assert.ok(await ticket());
   assert.equal((await call(alice, "disconnect")).enabled, false);
+  assert.equal(await ticket(), undefined);
   assert.equal((await call(alice, "sync")).enabled, false);
   assert.equal((await call(bob, "status")).last, other.last);
   assert.equal(files.size, 5);

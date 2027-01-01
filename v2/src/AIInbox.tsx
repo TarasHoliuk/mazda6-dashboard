@@ -1,5 +1,11 @@
 import { classify, reviewGroups } from "./statementAI";
-import { paymentSearch, charge, expenseAmount, documentWarning } from "./bank";
+import {
+  paymentSearch,
+  charge,
+  expenseAmount,
+  documentWarning,
+  visitReview,
+} from "./bank";
 import type { Chats } from "./History";
 import { attachmentStatus, pack, unpack } from "./conversation";
 import { Check } from "lucide-react";
@@ -214,6 +220,8 @@ export default function AIInbox({
     if (!job.result || suggestAttach(job)) return;
     if (job.result.document === "unknown") return review(job);
     const doc = merged(job);
+    const audit = visitReview(job.result, matches.get(job.id));
+    if (audit && (audit.conflict || audit.incomplete)) return edit(doc);
     const { event, errors } = parseDraft(job.draft ?? startDraft(doc));
     if (
       Object.keys(errors).length ||
@@ -420,6 +428,9 @@ export default function AIInbox({
     return {
       ...job.result!,
       id: job.id,
+      ...(job.result?.kind === "visit" && !job.result.date && !r
+        ? { date: "" }
+        : {}),
       ...(r
         ? {
             source: r.bank || "Картка",
@@ -888,12 +899,14 @@ export default function AIInbox({
                         v?.station ||
                         v?.title ||
                         sources[job.mode];
+                      const audit = v && visitReview(v, r);
                       const payments = bankRows.filter(
                         (x) =>
                           x === r ||
                           (!used.has(x) &&
                             (x.date === v?.date ||
                               (v && x.paid === charge(v)) ||
+                              x.paid === audit?.total ||
                               x.category)),
                       );
                       const delta =
@@ -903,11 +916,9 @@ export default function AIInbox({
                                 Math.round(r.paid * 100),
                             ) / 100
                           : null;
-                      const mismatch = !!(
-                        r &&
-                        v &&
-                        (delta || (v.date && r.date !== v.date))
-                      );
+                      const mismatch =
+                        !!audit?.conflict ||
+                        !!(r && v && (delta || (v.date && r.date !== v.date)));
                       return (
                         <TableRow key={job.id} hover>
                           <TableCell>
@@ -966,6 +977,97 @@ export default function AIInbox({
                                           money(existing.paid),
                                         ].join(" · ")
                                       : "Уточнити збіг"}
+                                  </div>
+                                )}
+                                {audit && (
+                                  <div>
+                                    <strong>
+                                      За актом · {money(audit.total)}
+                                    </strong>
+                                    <div>
+                                      Роботи ({audit.labor.length}) ·{" "}
+                                      {money(audit.work)}
+                                    </div>
+                                    <div>
+                                      Деталі ({audit.parts.length}) ·{" "}
+                                      {money(audit.materials)}
+                                    </div>
+                                    <div>
+                                      Дата акта ·{" "}
+                                      {dateLabel(v.date) || "не вказана"}
+                                    </div>
+                                    <div>
+                                      Сплачено за документом · {money(v.paid)}
+                                    </div>
+                                    {r && (
+                                      <div>
+                                        Банк · {dateLabel(r.date)} ·{" "}
+                                        {money(r.paid)}
+                                      </div>
+                                    )}
+                                    {audit.incomplete && (
+                                      <Typography
+                                        variant="caption"
+                                        color="warning.main"
+                                        component="div"
+                                      >
+                                        Дані неповні. Перевірте дату, позиції та
+                                        фактичну оплату.
+                                      </Typography>
+                                    )}
+                                    {!!audit.paidDifference && (
+                                      <div>
+                                        Різниця між актом і зазначеною оплатою ·{" "}
+                                        {money(Math.abs(audit.paidDifference))}
+                                      </div>
+                                    )}
+                                    {!!audit.bankDifference && (
+                                      <div>
+                                        Банк{" "}
+                                        {audit.bankDifference > 0
+                                          ? "списав більше"
+                                          : "списав менше"}{" "}
+                                        за суму акта на{" "}
+                                        {money(Math.abs(audit.bankDifference))}
+                                      </div>
+                                    )}
+                                    {audit.dateConflict && (
+                                      <div>
+                                        Дата платежу відрізняється від дати
+                                        акта.
+                                      </div>
+                                    )}
+                                    {!r && bankRows.length > 0 && (
+                                      <div>
+                                        Платіж не прив’язано. Перевірте виписку.
+                                      </div>
+                                    )}
+                                    <details>
+                                      <summary>
+                                        Роботи, деталі та рекомендації
+                                      </summary>
+                                      <strong>Роботи</strong>
+                                      {audit.labor.map((line, i) => (
+                                        <div key={i}>
+                                          {line.name} · {money(line.amount_uah)}
+                                        </div>
+                                      ))}
+                                      <strong>Деталі</strong>
+                                      {audit.parts.map((line, i) => (
+                                        <div key={i}>
+                                          {line.name} {line.quantity}{" "}
+                                          {line.unit} · {money(line.amount_uah)}
+                                        </div>
+                                      ))}
+                                      <strong>Рекомендації та примітки</strong>
+                                      {audit.notes.length ? (
+                                        audit.notes.map((note, i) => (
+                                          <div key={i}>{note}</div>
+                                        ))
+                                      ) : (
+                                        <div>Не вказано</div>
+                                      )}
+                                    </details>
                                   </div>
                                 )}
                                 {v.kind === "fuel" && (
@@ -1083,18 +1185,22 @@ export default function AIInbox({
                               }
                             >
                               {mismatch
-                                ? delta
-                                  ? "Різниця " + money(delta)
-                                  : "Інша дата"
-                                : r && v?.date && delta === 0
-                                  ? "Збігається"
-                                  : isUpdate(job)
-                                    ? existing
-                                      ? "Знайдено"
-                                      : "Уточнити"
-                                    : job.state === "review"
-                                      ? "Звірити"
-                                      : labels[job.state]}
+                                ? audit?.conflict
+                                  ? "Звірити акт"
+                                  : delta
+                                    ? "Різниця " + money(delta)
+                                    : "Інша дата"
+                                : audit?.incomplete
+                                  ? "Уточнити дані"
+                                  : r && v?.date && delta === 0
+                                    ? "Збігається"
+                                    : isUpdate(job)
+                                      ? existing
+                                        ? "Знайдено"
+                                        : "Уточнити"
+                                      : job.state === "review"
+                                        ? "Звірити"
+                                        : labels[job.state]}
                             </span>
                           </TableCell>
                           <TableCell align="right">

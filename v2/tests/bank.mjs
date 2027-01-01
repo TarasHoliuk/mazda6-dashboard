@@ -191,3 +191,65 @@ import { paymentSearch } from "../src/bank.ts";
   assert(paymentSearch("1250.55 МАГАЗИН")(row));
   assert(!paymentSearch("12.04 інший 1250")(row));
 }
+
+// BANK-02. Synthetic workshop act, notes and a separate same-day purchase.
+const { visitReview } = await import("../src/bank.ts");
+const act = {
+  id: "visit",
+  kind: "visit",
+  date: "",
+  paid: 0,
+  comments: ["Перевірити підвіску"],
+  visit: {
+    service: "BRS",
+    labor: Array.from({ length: 7 }, (_, i) => ({
+      name: "Робота " + i,
+      amount_uah: 1000,
+    })),
+    parts: Array.from({ length: 4 }, (_, i) => ({
+      name: "Деталь " + i,
+      amount_uah: 2357.5,
+    })),
+  },
+};
+const bill = { id: "payment", name: "BRS", date: "2026-12-01", paid: 16430 };
+const extra = { id: "parking", name: "Parking", date: bill.date, paid: 25 };
+const statementRows = [bill, extra];
+const audit = visitReview(act, bill);
+assert.equal(audit.work, 7000);
+assert.equal(audit.materials, 9430);
+assert.equal(audit.total, 16430);
+assert.equal(audit.paidDifference, -16430);
+assert.equal(audit.bankDifference, 0);
+assert.ok(audit.conflict && audit.incomplete);
+assert.deepEqual(audit.notes, act.comments);
+assert.equal(reconcile(statementRows, [act]).size, 0);
+const settled = { ...act, paid: bill.paid, date: bill.date };
+const different = visitReview(settled, {
+  ...bill,
+  paid: 16429.99,
+  date: "2026-12-02",
+});
+assert.ok(different.dateConflict && different.amountConflict);
+assert.equal(different.bankDifference, -0.01);
+assert.equal(visitReview(settled, bill).conflict, false);
+assert.equal(
+  visitReview({
+    ...act,
+    visit: { ...act.visit, parts: [{ amount_uah: null }] },
+  }).total,
+  null,
+);
+const paidOnce = reconcile(statementRows, [settled]);
+assert.equal(paidOnce.get(act.id), bill);
+assert.deepEqual(
+  statementRows.filter((x) => ![...paidOnce.values()].includes(x)),
+  [extra],
+);
+assert.equal(
+  reconcile(statementRows, [settled, { ...settled, id: "second" }]).size,
+  0,
+);
+console.log(
+  "PASS single visit, recommendations, partial act, date conflict, cent delta and separate debit",
+);

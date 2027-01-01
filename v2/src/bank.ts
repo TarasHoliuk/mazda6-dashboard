@@ -377,3 +377,69 @@ export function paymentSearch(input: string) {
     );
   };
 }
+
+// An itemized act can suggest a payment for manual review. Its total alone
+// never proves that money changed hands.
+export function visitReview(doc: Expense, payment?: Debit) {
+  const visit = doc.visit;
+  if (doc.kind !== "visit" || !visit) return;
+  const labor = visit.labor ?? [];
+  const parts = visit.parts ?? [];
+  const cents = (n: number) => Math.round(n * 100);
+  const subtotal = (
+    lines: { amount_uah: number | null }[],
+    fallback?: number | null,
+  ) => {
+    if (!lines.length) return fallback ?? null;
+    if (
+      lines.some((l) => l.amount_uah == null || !Number.isFinite(l.amount_uah))
+    )
+      return null;
+    return lines.reduce((n, line) => n + cents(line.amount_uah!), 0) / 100;
+  };
+  const work = subtotal(labor, visit.labor_total_uah);
+  const materials = subtotal(parts, visit.parts_total_uah);
+  const total =
+    (work == null && materials == null) ||
+    (labor.length && work == null) ||
+    (parts.length && materials == null)
+      ? null
+      : (cents(work ?? 0) + cents(materials ?? 0)) / 100;
+  const difference = (amount?: number | null) =>
+    total == null || amount == null
+      ? null
+      : (cents(amount) - cents(total)) / 100;
+  const paidDifference = difference(doc.paid);
+  const bankDifference = difference(payment?.paid);
+  const dateConflict = !!(payment && doc.date && payment.date !== doc.date);
+  const amountConflict = !!(
+    payment &&
+    doc.paid != null &&
+    cents(payment.paid) !== cents(doc.paid)
+  );
+  const notes = [
+    ...new Set([...(doc.comments ?? []), ...(visit.comments ?? [])]),
+  ].filter(Boolean);
+  const conflict = !!(
+    paidDifference ||
+    bankDifference ||
+    dateConflict ||
+    amountConflict
+  );
+  const incomplete =
+    !doc.date || doc.paid == null || doc.paid <= 0 || total == null;
+  return {
+    labor,
+    parts,
+    work,
+    materials,
+    total,
+    notes,
+    paidDifference,
+    bankDifference,
+    dateConflict,
+    amountConflict,
+    conflict,
+    incomplete,
+  };
+}

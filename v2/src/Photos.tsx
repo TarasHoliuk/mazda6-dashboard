@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Thumbnails } from "./DocumentPhotos";
+import type { Journal } from "./journal";
+import type { Expense } from "./types";
+import { Thumbnails, DocumentManager } from "./DocumentPhotos";
 import { Alert, Button, Stack, Typography } from "@mui/material";
 export default function Photos({
   load,
@@ -53,5 +55,41 @@ export default function Photos({
         <Thumbnails images={files} />
       )}
     </Stack>
+  );
+}
+
+export function EntryPhotos({
+  car,
+  item,
+  journal,
+  refresh,
+}: {
+  car: string;
+  item: Expense;
+  journal: Journal;
+  refresh: () => void;
+}) {
+  const [change, updated] = useState(0);
+  return (
+    <>
+      {(item.photoCount !== 0 || change > 0) && (
+        <Photos
+          auto
+          key={JSON.stringify([car, item.id, item.photoCount, change])}
+          load={() => journal.photos(car, item.id)}
+        />
+      )}
+      <DocumentManager
+        key={item.id}
+        car={car}
+        item={item.id}
+        count={item.photoCount}
+        journal={journal}
+        refresh={() => {
+          updated((n) => n + 1);
+          refresh();
+        }}
+      />
+    </>
   );
 }

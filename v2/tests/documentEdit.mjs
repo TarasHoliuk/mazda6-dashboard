@@ -1,3 +1,4 @@
+import { documentIndex } from "../src/documentIndex.ts";
 import assert from "node:assert/strict";
 import { editingDocument, matchTitles, propose } from "../src/documentEdit.ts";
 import { parseDraft } from "../src/eventDraft.ts";
@@ -128,4 +129,33 @@ assert.equal(
   propose(fuel, [photo], request, { paid: 2100, date: photo.date }, ["paid"])
     .draft.paid,
   "1900",
+);
+
+const indexed = [
+  { id: "old", date: "2025-01", photoCount: 2 },
+  { id: "none", date: "2026-03-05", photoCount: 0 },
+  { id: "undated", date: "", photoCount: 1 },
+  { id: "new", date: "2026-01-03", photoCount: 3 },
+  { id: "unknown", date: "2026-01-02" },
+];
+const listing = documentIndex({ ledger: { items: indexed } });
+assert.equal(listing.total, 6);
+assert.equal(listing.missing, true);
+assert.deepEqual(
+  listing.rows.map(({ r }) => r.id),
+  ["new", "old", "undated"],
+);
+assert.equal(listing.rows[1].r, indexed[0]);
+assert.deepEqual(documentIndex({ ledger: { items: [indexed[1]] } }), {
+  rows: [],
+  total: 0,
+  missing: false,
+});
+const otherCar = documentIndex({
+  ledger: { items: [{ id: "new", date: "2024-02-02", photoCount: 1 }] },
+});
+assert.equal(otherCar.total, 1);
+assert.equal(otherCar.rows[0].r.date, "2024-02-02");
+console.log(
+  "PASS document index, per-car grouping, partial dates, empty and missing counts",
 );

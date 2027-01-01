@@ -27,6 +27,7 @@ import {
   createTheme,
 } from "@mui/material";
 import Dashboard from "./Dashboard";
+import Documents from "./Documents";
 import {
   Login,
   Profile,
@@ -734,9 +735,27 @@ function Garage({
             {tab === 5 && car && !canChat && (
               <section className="surface">Чат доступний після входу.</section>
             )}
-            {tab === 5 && canChat && car && !one && (
+            {tab === 8 && one && (
+              <Documents
+                key={car.vehicle_id}
+                car={car}
+                client={client}
+                journal={journal}
+                revision={revision}
+                refresh={() => void load()}
+                save={(entry) =>
+                  mutate({ ...entry, vehicleId: car.vehicle_id })
+                }
+                saved={() => setMessage("Зміни збережено")}
+              />
+            )}
+            {((tab === 5 && canChat) || tab === 8) && car && !one && (
               <section className="surface">
-                <h2>Виберіть авто для чату</h2>
+                <h2>
+                  {tab === 8
+                    ? "Виберіть авто для перегляду документів"
+                    : "Виберіть авто для чату"}
+                </h2>
                 {active.map((c) => (
                   <Button
                     key={c.vehicle_id}

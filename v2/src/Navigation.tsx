@@ -12,6 +12,7 @@ import {
   Car,
   Warehouse,
   BookOpen,
+  Files,
   Fuel,
   Wrench,
   Sparkles,
@@ -39,6 +40,7 @@ const links = [
   ["Чат із журналом", "#chat", Sparkles],
   ["Імпорт і експорт", "#data", ArrowLeftRight],
   ["Мій профіль", "#profile", UserRound],
+  ["Документи", "#documents", Files],
 ] as const;
 export const routes = links.map((x) => x[1] as string);
 export function Navigation({
@@ -156,7 +158,7 @@ export function Navigation({
           {picker()}
         </Tooltip>
         <nav aria-label="Навігація">
-          {[4, 0, 1, 2, 5].map(sideLink)}
+          {[4, 0, 1, 2, 8, 5].map(sideLink)}
           <hr />
           {sideLink(3)}
           {sideLink(6)}
@@ -232,7 +234,7 @@ export function Navigation({
             <X />
           </IconButton>
         </DialogTitle>
-        <DialogContent>{[1, 2, 3, 6, 7].map((i) => link(i))}</DialogContent>
+        <DialogContent>{[1, 2, 8, 3, 6, 7].map((i) => link(i))}</DialogContent>
       </Dialog>
       <Menu open={!!anchor} anchorEl={anchor} onClose={() => menu(null)}>
         {[

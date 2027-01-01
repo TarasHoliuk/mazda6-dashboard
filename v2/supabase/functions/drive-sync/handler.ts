@@ -36,13 +36,16 @@ export function driveHandler(sql: postgres.Sql, env: (key: string) => string) {
           (select decrypted_secret from vault.decrypted_secrets where name='vidmitka_cipher')) as token
         from autostat_private.cloud_exports
         where owner_id=${owner} and provider=${provider}
-        for update skip locked`;
+        for no key update skip locked`;
       if (!grant) return "busy";
       if (scheduled) {
         const [due] = await tx`select 1 from autostat_private.due_exports
           where owner_id=${owner} and provider=${provider}`;
         if (!due) return;
       }
+      // A write racing with the snapshot must leave its own ticket behind.
+      const [pending] =
+        await tx`select ticket from autostat_private.drive_pending where owner_id=${owner}`;
       const cars = await tx`select * from autostat_private.snapshot(${owner})`;
       try {
         if (cars.length) {
@@ -68,6 +71,9 @@ export function driveHandler(sql: postgres.Sql, env: (key: string) => string) {
         set last_success=clock_timestamp(), attempted=clock_timestamp(),
             file_count=${cars.length}, failed=false
         where owner_id=${owner} and provider=${provider}`;
+      if (pending)
+        await tx`delete from autostat_private.drive_pending
+        where owner_id=${owner} and ticket=${pending.ticket}`;
     });
   }
 
@@ -84,7 +90,7 @@ export function driveHandler(sql: postgres.Sql, env: (key: string) => string) {
         if (!ok) return response({}, 403);
         if (!google || !secret) return response({}, 503);
         const jobs = await sql`select owner_id from autostat_private.due_exports
-          where provider=${provider} order by owner_id limit 5`;
+          where provider=${provider} order by priority, owner_id limit 5`;
         let error = false;
         for (const job of jobs) {
           try {
@@ -132,7 +138,8 @@ export function driveHandler(sql: postgres.Sql, env: (key: string) => string) {
         await sql`delete from autostat_private.cloud_exports where owner_id=${owner} and provider=${provider}`;
       else if (body.action !== "status") return response({}, 400);
       const [row] =
-        await sql`select last_success as last,file_count as count,failed
+        await sql`select last_success as last,file_count as count,failed,
+          exists(select from autostat_private.drive_pending where owner_id=${owner}) as pending
         from autostat_private.cloud_exports where owner_id=${owner} and provider=${provider}`;
       return response({
         enabled: !!row,

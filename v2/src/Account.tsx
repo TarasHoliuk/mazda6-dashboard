@@ -65,6 +65,7 @@ export function Login({
             {settings?.disable_signup === false && (
               <small>
                 Під час першого входу буде створено ваш особистий профіль.
+                {" "}<a href="./privacy.html">Політика конфіденційності</a>
               </small>
             )}
           </>

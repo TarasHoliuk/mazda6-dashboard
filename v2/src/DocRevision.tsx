@@ -327,6 +327,7 @@ export default function DocRevision({
       !(base.kind === "expense" && e.kind === "parts")
     )
       throw Error("Збережіть початковий тип запису.");
+    await journal.assertVersion(vehicle, base);
     await save({ ...e, vehicleId: vehicle });
     if (queued)
       try {

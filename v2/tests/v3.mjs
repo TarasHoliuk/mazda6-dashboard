@@ -273,6 +273,7 @@ try {
   await db.exec(await file("v13"));
   await db.exec(await file("v14"));
   await db.exec(await file("v15"));
+  await db.exec(await file("v18"));
   await db.exec("insert into autostat_private.ai_device(secret_hash,pair_hash) values(encode(sha256('worker'),'hex'),encode(sha256('example'),'hex'))");
   await login(alice);
   const job=randomUUID();
@@ -351,23 +352,43 @@ try {
   const counts=async()=> (await run("select public.photo_counts($1) r",replacement))[0].r;
   assert.equal((await counts())[job],2);
   const auto=randomUUID();
-  const pics=['a','b','c'].map(x=>x.repeat(45));
+  const pics=['a','b','c','d'].map(x=>x.repeat(45));
   await run("select public.ai_tasks('submit',$1,$2,'auto',$3)",auto,replacement,JSON.stringify(pics));
   await db.exec("reset role;set role anon");
   const autoLease=await claim();
-  const complete=pages=>run("select public.ai_work('worker',$1,$2,$3)",auto,autoLease.ticket,{groups:[{mode:'visit',pages,doc:{kind:'visit'}},{mode:'ukrnafta',pages:[2],doc:{kind:'fuel'}}]});
+  const complete=pages=>run("select public.ai_work('worker',$1,$2,$3)",auto,autoLease.ticket,{groups:[{mode:'visit',pages,doc:{kind:'visit'}},{mode:'ukrnafta',pages:[2],doc:{kind:'fuel'}},{mode:'receipt',pages:[3],doc:{kind:'expense',document:'unknown'}}]});
   await fail(complete([0,0]),'22023');
   await fail(complete([1]),'22023');
   await complete([0,1]);
   await fail(complete([0,1]),'PT409');
   await login(alice);
   const jobs=(await task("list")).jobs;
-  assert.deepEqual(jobs.map(x=>x.mode),['visit','ukrnafta']);
+  assert.deepEqual(jobs.map(x=>x.mode),['visit','ukrnafta','receipt']);
   for(const [i,x] of jobs.entries()){
     const images=(await run('select public.event_photos($1,$2) p',replacement,x.id))[0].p;
-    assert.deepEqual(images,i?pics.slice(2):pics.slice(0,2));
+    assert.deepEqual(images,i?pics.slice(i+1,i+2):pics.slice(0,2));
   }
   await login(bob);assert.deepEqual(await counts(),{});await login(alice);
+  assert.deepEqual(jobs.map(x=>x.result.pages),[[1,2],[3],[4]]);
+  const problem=jobs[2].id;
+  const retry=(generation=0)=>run("select public.ai_tasks('retry',$1,$2,entry:=$3)",problem,replacement,{generation});
+  await retry();
+  await fail(retry(),'PT409');
+  await db.exec('reset role;set role anon');
+  const second=await claim();
+  assert.equal(second.id,problem);
+  assert.deepEqual(second.photos,[pics[3]]);
+  await run("select public.ai_work('worker',$1,$2,$3)",problem,second.ticket,
+    {groups:[{mode:'receipt',pages:[0],doc:{kind:'expense',pages:[1]}}]});
+  await login(alice);
+  await fail(retry(),'PT409');
+  const afterRetry=(await task("list")).jobs;
+  assert.equal(afterRetry.length,3);
+  assert.deepEqual(afterRetry.slice(0,2),jobs.slice(0,2));
+  assert.deepEqual(afterRetry[2].result.pages,[4]);
+  await run("select public.ai_tasks('draft',$1,$2,entry:=$3)",problem,replacement,{id:problem,kind:'expense'});
+  await fail(retry(1),'PT409');
+  console.log("PASS four photos, three groups, one retry, stale and edited draft protection");
   const manage=async(revision=null,keep=null,add=[])=> (await run(
     "select public.manage_photos($1,$2,$3,$4,$5) r",replacement,job,revision,keep,JSON.stringify(add)))[0].r;
   const jpeg=Buffer.from([255,216,255,...Array(64).fill(1),255,217]).toString("base64");

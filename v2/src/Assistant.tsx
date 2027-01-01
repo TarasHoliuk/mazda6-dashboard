@@ -1,5 +1,5 @@
 import { useHistory, HistoryBar, Transcript, type Chats } from "./History";
-import { pack } from "./conversation";
+import { pack, type Turn, searchLinks, resolveLinks } from "./conversation";
 import Photos from "./Photos";
 import DocRevision from "./DocRevision";
 import { Car } from "lucide-react";
@@ -150,6 +150,10 @@ function Chat({
     [done, finish] = useState(""),
     [limit, more] = useState(4);
   const [sending, setSending] = useState(false);
+  const [restored, restore] = useState<{
+    changed: Set<string>;
+    missing: number;
+  }>();
   const turn = useRef("");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -168,6 +172,7 @@ function Chat({
     type("");
     ask("");
     list(undefined);
+    restore(undefined);
     summarize(undefined);
     setFilter(undefined);
     annotate("");
@@ -229,11 +234,16 @@ function Chat({
               ? []
               : candidates;
         list(found);
+        const matches = searchLinks(found, message);
         chat.update(id, {
+          matches,
           answer:
-            p.action === "total" && report
+            (p.action === "total" && report
               ? price(report.total) + " · Записів " + found.length
-              : "Знайдено записів · " + found.length,
+              : "Знайдено записів · " + found.length) +
+            (matches.length < found.length
+              ? ". Збережено посилання на перші " + matches.length
+              : ""),
         });
         setFilter(p);
         summarize(p.action === "total" ? report : undefined);
@@ -265,6 +275,30 @@ function Chat({
         lock(false);
         wait(false);
       }
+    }
+  }
+  async function reopen(t: Turn) {
+    if (!t.matches?.length || busy || saving || item) return;
+    reset();
+    const control = (controller.current = new AbortController());
+    turn.current = t.id;
+    lock(true);
+    try {
+      const rows = await journal.linkedRows(
+        vehicle,
+        t.matches.map(([id]) => id),
+      );
+      if (control.signal.aborted) return;
+      const { current, changed, missing } = resolveLinks(t.matches, rows);
+      restore({ changed, missing });
+      ask(t.text);
+      setFilter(plan(t.text));
+      list(current);
+    } catch {
+      if (!control.signal.aborted)
+        fail("Не вдалося оновити збіги. Перевірте зв’язок і спробуйте ще раз.");
+    } finally {
+      if (!control.signal.aborted) lock(false);
     }
   }
   async function select(row: Expense) {
@@ -299,6 +333,7 @@ function Chat({
     writing(true);
     fail("");
     try {
+      await journal.assertVersion(vehicle, event);
       await save({ ...event, vehicleId: vehicle });
       chat.update(turn.current, { answer: "Зміни збережено" });
       finish(
@@ -387,7 +422,12 @@ function Chat({
       </div>
       <HistoryBar chat={chat} disabled={saving || busy || sending || !!item} />
       <Stack spacing={2} aria-live="polite">
-        <Transcript key={chat.current.id} turns={chat.current.turns} />
+        <Transcript
+          key={chat.current.id}
+          turns={chat.current.turns}
+          reopen={reopen}
+          disabled={saving || busy || sending || !!item}
+        />
         {!chat.current.turns.length && !question && !bank[0].length && (
           <>
             <div className="chat-intro">
@@ -437,11 +477,16 @@ function Chat({
         {results && !item && (
           <>
             <Typography variant="caption" color="text.secondary">
-              {waiting
-                ? "AI уточнює збіги. Запис можна обрати вже зараз."
-                : local
-                  ? "Локальний пошук"
-                  : "AI уточнив результати пошуку · Codex"}
+              {restored
+                ? "Актуальні дані журналу · змінено " +
+                  restored.changed.size +
+                  " · недоступно " +
+                  restored.missing
+                : waiting
+                  ? "AI уточнює збіги. Запис можна обрати вже зараз."
+                  : local
+                    ? "Локальний пошук"
+                    : "AI уточнив результати пошуку · Codex"}
             </Typography>
             {summary && filter && (
               <Box sx={{ borderRadius: 2, p: 2, bgcolor: "var(--tint)" }}>
@@ -490,9 +535,11 @@ function Chat({
                   ? "Найновіші збіги спочатку"
                   : results.length
                     ? "Який запис ви мали на увазі?"
-                    : waiting
-                      ? "Перевіряю опис на Samsung…"
-                      : "Збігів немає. Спробуйте вказати інше слово з назви або приблизну суму."}
+                    : restored
+                      ? "Ці записи більше недоступні."
+                      : waiting
+                        ? "Перевіряю опис на Samsung…"
+                        : "Збігів немає. Спробуйте вказати інше слово з назви або приблизну суму."}
             </Typography>
             {results.slice(0, limit).map((row) => (
               <Button
@@ -510,6 +557,16 @@ function Chat({
               >
                 <Box component="span" sx={{ overflowWrap: "anywhere" }}>
                   {row.title}
+                  {restored?.changed.has(row.id) && (
+                    <Typography
+                      component="span"
+                      color="warning.main"
+                      variant="caption"
+                    >
+                      {" "}
+                      · Змінено після пошуку
+                    </Typography>
+                  )}
                   <Typography
                     component="span"
                     display="block"

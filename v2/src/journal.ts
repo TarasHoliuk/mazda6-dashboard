@@ -176,6 +176,30 @@ export class Journal {
     this.names.clear();
     this.pending.clear();
   }
+  async assertVersion(vehicle: string, row: Pick<Expense, "id" | "version">) {
+    const { data, error } = await this.client
+      .from("expenses")
+      .select("version")
+      .eq("vehicle_id", vehicle)
+      .eq("id", row.id)
+      .maybeSingle();
+    if (error)
+      throw Error("Не вдалося перевірити версію запису. Повторіть спробу.");
+    if (!data || data.version !== row.version)
+      throw Error("Запис змінився або видалений. Відкрийте збіги ще раз.");
+  }
+  async linkedRows(vehicle: string, ids: string[]) {
+    if (!ids.length || ids.length > PAGE) throw Error("Invalid page");
+    const { data, error } = await this.client
+      .from("expenses")
+      .select(projection)
+      .eq("vehicle_id", vehicle)
+      .in("id", ids)
+      .limit(PAGE);
+    if (error || !data) throw Error("Недоступний журнал");
+    this.clear();
+    return this.page(vehicle, (data as unknown as Indexed[]).map(indexRow));
+  }
   async cars() {
     const { data, error } = await this.client
       .from("vehicles")

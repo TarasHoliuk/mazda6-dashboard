@@ -1,7 +1,7 @@
 import { classify, reviewGroups } from "./statementAI";
 import { paymentSearch, charge, expenseAmount, documentWarning } from "./bank";
 import type { Chats } from "./History";
-import { pack, unpack } from "./conversation";
+import { attachmentStatus, pack, unpack } from "./conversation";
 import { Check } from "lucide-react";
 import { startDraft, parseDraft } from "./eventDraft";
 import { odometerWarning } from "./odometer";
@@ -62,6 +62,8 @@ const sources = {
 };
 type Mode = keyof typeof sources;
 type Job = {
+  generation?: number;
+  pages?: number[];
   id: string;
   mode: Mode;
   state: "queued" | "running" | "review" | "failed";
@@ -210,6 +212,7 @@ export default function AIInbox({
       return;
     }
     if (!job.result || suggestAttach(job)) return;
+    if (job.result.document === "unknown") return review(job);
     const doc = merged(job);
     const { event, errors } = parseDraft(job.draft ?? startDraft(doc));
     if (
@@ -242,6 +245,15 @@ export default function AIInbox({
   const jobs = all.filter(
     (j) => ids.has(j.turn) || (others && !known.has(j.turn)),
   );
+  function attachment(job: Job) {
+    return attachmentStatus(
+      job,
+      isUpdate(job)
+        ? !proposal(job)
+        : !!(job.attach || job.result?.action === "attach") &&
+            !suggestedEntry(candidates(job)),
+    );
+  }
   useEffect(() => {
     for (const t of chat.current.turns) {
       if (!t.photos) continue;
@@ -267,13 +279,13 @@ export default function AIInbox({
         ]
           .join("; ")
           .slice(0, 200) || t.task;
-      const answer = group.some(
-        (j) => j.state === "running" || j.state === "queued",
-      )
-        ? "Запит у черзі або обробляється"
-        : group.some((j) => j.state === "failed")
-          ? "Помилка обробки"
-          : "Чернеток на перевірку · " + group.length;
+      const ready = group.filter(
+        (j) => j.state === "review" && j.result?.document !== "unknown",
+      ).length;
+      const answer = [
+        "Чернеток на перевірку · " + ready,
+        ...group.map((j) => attachment(j).text),
+      ].join(". ");
       if (task !== t.task || answer !== t.answer)
         chat.update(t.id, { task, answer });
     }
@@ -867,6 +879,7 @@ export default function AIInbox({
                         d = job.draft,
                         v = job.result;
                       const existing = proposal(job);
+                      const status = attachment(job);
                       const title =
                         d?.service ||
                         d?.station ||
@@ -905,15 +918,32 @@ export default function AIInbox({
                                 <Typography display="block" variant="caption">
                                   {[
                                     dateLabel(d?.date || v?.date || r?.date),
-                                    v?.pages?.length
-                                      ? "Фото " + v.pages.join(", ")
-                                      : labels[job.state],
+                                    status.text,
                                   ]
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </Typography>
                               </div>
                             </div>
+                            {status.issue &&
+                              !job.draft &&
+                              job.generation != null && (
+                                <Button
+                                  size="small"
+                                  disabled={busy || !!revision}
+                                  onClick={() =>
+                                    act(async () => {
+                                      await rpc("retry", {
+                                        j: job.id,
+                                        entry: { generation: job.generation },
+                                      });
+                                      void wake(client);
+                                    })
+                                  }
+                                >
+                                  Повторити · {status.label}
+                                </Button>
+                              )}
                             {v && job.state === "review" && (
                               <Typography component="div" variant="caption">
                                 {v.provider === "codex"

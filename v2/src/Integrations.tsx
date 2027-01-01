@@ -9,78 +9,7 @@ import {
   Typography,
 } from "@mui/material";
 
-type Status = {
-  enabled: boolean;
-  clientId?: string;
-  last?: string;
-  failed?: boolean;
-  count?: number;
-};
-const key = "vidmitka.integration.pending";
-const random = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(32)), (n) =>
-    n.toString(16).padStart(2, "0"),
-  ).join("");
-const redirect = () => new URL("./", location.href).href;
-
-async function call(client: SupabaseClient, action: string, extra = {}) {
-  const { data, error } = await client.functions.invoke<Status>("drive-sync", {
-    body: { action, ...extra },
-  });
-  if (error || !data || typeof data.enabled !== "boolean")
-    throw new Error("drive");
-  return data;
-}
-async function connect(owner: string, clientId: string) {
-  const verifier = random(),
-    state = "drive-" + random();
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(verifier),
-  );
-  const challenge = btoa(String.fromCharCode(...new Uint8Array(hash)))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-  const params = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: redirect(),
-    response_type: "code",
-    state,
-    code_challenge: challenge,
-    code_challenge_method: "S256",
-    access_type: "offline",
-    prompt: "consent select_account",
-    scope: "https://www.googleapis.com/auth/drive.file",
-  });
-  sessionStorage.setItem(
-    key,
-    JSON.stringify({ state, owner, verifier, at: Date.now() }),
-  );
-  location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + params);
-}
-
-export async function finishIntegration(
-  client: SupabaseClient,
-  owner: string,
-  params: URLSearchParams,
-) {
-  const pending = JSON.parse(sessionStorage.getItem(key) || "null");
-  sessionStorage.removeItem(key);
-  const code = params.get("code");
-  if (
-    !code ||
-    params.has("error") ||
-    params.getAll("code").length !== 1 ||
-    params.getAll("state").length !== 1 ||
-    !pending ||
-    pending.owner !== owner ||
-    pending.state !== params.get("state") ||
-    Date.now() - pending.at > 600000
-  )
-    throw new Error("drive");
-  await call(client, "connect", { code, verifier: pending.verifier });
-}
+import { call, connect, type Status } from "./drive";
 
 export default function Integrations({
   client,
@@ -90,7 +19,7 @@ export default function Integrations({
   owner: string;
 }) {
   const [status, setStatus] = useState<Status>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     if (!client) return;
@@ -106,18 +35,20 @@ export default function Integrations({
       current = false;
     };
   }, [client, owner]);
-  async function change() {
+  async function change(action: "connect" | "sync" | "disconnect" | "status") {
     if (!client || busy) return;
-    setBusy(true);
+    setBusy(action);
     setError("");
     try {
-      if (status && !status.enabled && status.clientId)
+      if (action === "connect" && status?.clientId)
         return await connect(owner, status.clientId);
-      setStatus(await call(client, status?.enabled ? "disconnect" : "status"));
+      setStatus(await call(client, action));
     } catch {
-      setError("Не вдалося оновити налаштування. Спробуйте ще раз.");
+      setError(
+        "Не вдалося підтвердити результат. Перевірте з’єднання й оновіть стан.",
+      );
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
   return (
@@ -141,58 +72,100 @@ export default function Integrations({
         </Tooltip>
       </Stack>
       <Typography variant="body2" color="text.secondary">
-        Щовечора о 23:00 за Києвом оновлюємо окремий CSV для кожного активного
-        авто в папці «Відмітка». Зміни на диску не потрапляють до журналу.
+        Після підключення створимо в папці «Відмітка» окремий CSV для кожного
+        активного авто. Оновлюємо копію щодня о 23:00 за Києвом. Зміни з диска
+        до журналу не потрапляють.
       </Typography>
       {!client ? (
         <Typography>Доступно після входу.</Typography>
       ) : status?.enabled ? (
         <>
           <Typography fontWeight={700}>Синхронізацію ввімкнено</Typography>
-          <Typography variant="body2">
-            {status.last
-              ? "Остання успішна синхронізація — " +
-                new Date(status.last).toLocaleString("uk-UA", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                  timeZone: "Europe/Kyiv",
-                }) +
-                " (Київ). Файлів — " +
-                status.count
-              : "Успішних синхронізацій ще немає."}
+          <Typography variant="body2" role="status">
+            {status.last && status.count === 0
+              ? "Під час останньої перевірки не було активних авто. Файли не змінено."
+              : status.last
+                ? "Остання успішна копія — " +
+                  new Date(status.last).toLocaleString("uk-UA", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: "Europe/Kyiv",
+                  }) +
+                  " (Київ). Файлів — " +
+                  status.count
+                : "Успішних копій ще немає."}
           </Typography>
-          {status.failed && (
-            <Alert severity="warning">
-              Остання спроба не вдалася. Перевірте доступ до Google Drive. Щоб
-              надати його повторно, вимкніть і ввімкніть синхронізацію.
+          {status.busy ? (
+            <Alert severity="info">
+              Копіювання вже триває. Оновіть стан за хвилину.
             </Alert>
+          ) : (
+            status.failed && (
+              <Alert severity="warning">
+                Не вдалося оновити всі файли. Переконайтеся, що папка «Відмітка»
+                та CSV приватні, і повторіть спробу. Якщо доступ відкликано,
+                відключіть Google Drive та підключіть знову.
+              </Alert>
+            )
+          )}
+          {status.clientId && !status.busy && (
+            <Button
+              variant="contained"
+              disabled={!!busy}
+              onClick={() => change("sync")}
+            >
+              {busy === "sync"
+                ? "Копіюємо…"
+                : status.failed
+                  ? "Повторити копіювання"
+                  : status.count
+                    ? "Оновити копію зараз"
+                    : "Створити копію зараз"}
+            </Button>
           )}
           <Typography variant="caption">
-            Вимкнення видаляє збережений ключ доступу. Файли на диску
+            Відключення видалить збережений ключ доступу. Файли на диску
             залишаться.
           </Typography>
+          <Button
+            variant="outlined"
+            disabled={!!busy}
+            onClick={() => change("disconnect")}
+          >
+            {busy === "disconnect" ? "Відключаємо…" : "Відключити Google Drive"}
+          </Button>
         </>
-      ) : status && !status.clientId ? (
-        <Typography variant="body2">
-          Синхронізацію вимкнено. Потрібне налаштування Google Drive
-          адміністратором.
-        </Typography>
-      ) : status ? (
-        <Typography variant="body2">
-          Під час увімкнення Google попросить дозвіл на роботу з файлами
-          застосунку. Виберіть свій особистий диск.
-        </Typography>
+      ) : status?.clientId ? (
+        <>
+          <Typography variant="body2">
+            Виберіть особистий диск і надайте «Відмітці» дозвіл працювати з
+            файлами застосунку.
+          </Typography>
+          <Button
+            variant="contained"
+            disabled={!!busy}
+            onClick={() => change("connect")}
+          >
+            Підключити Google Drive
+          </Button>
+        </>
       ) : (
-        !error && <Typography>Перевіряємо стан…</Typography>
+        !status && !error && <Typography>Перевіряємо стан…</Typography>
+      )}
+      {status && !status.clientId && (
+        <Alert severity="info">
+          Копіювання недоступне. Адміністратору потрібно налаштувати Google
+          Drive.
+        </Alert>
       )}
       {error && <Alert severity="warning">{error}</Alert>}
-      {client && (status?.enabled || status?.clientId || error) && (
-        <Button variant="outlined" disabled={busy} onClick={change}>
-          {status?.enabled
-            ? "Вимкнути синхронізацію"
-            : status?.clientId
-              ? "Увімкнути синхронізацію"
-              : "Повторити перевірку"}
+      {client && (error || status?.busy || (status && !status.clientId)) && (
+        <Button
+          variant="outlined"
+          disabled={!!busy}
+          onClick={() => change("status")}
+        >
+          {busy === "status" ? "Перевіряємо…" : "Оновити стан"}
         </Button>
       )}
     </Stack>

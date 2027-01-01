@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import Assistant from "./Assistant";
 
-import Integrations, { finishIntegration } from "./Integrations";
+import Integrations from "./Integrations";
+import { finishIntegration } from "./drive";
 import { Journal } from "./journal";
 import { persistEvent } from "./expenses";
 import { useEffect, useRef, useState } from "react";
@@ -133,7 +134,9 @@ function App() {
           );
         } catch {
           setMessage(
-            "Сервіс не під’єднано. Перевірте дозвіл і повторіть спробу у профілі.",
+            denied
+              ? "Google не надав доступу до диска. Спробуйте ще раз у профілі."
+              : "Не вдалося підтвердити підключення Google Drive. Перевірте стан у профілі.",
           );
         }
         return;
@@ -233,7 +236,14 @@ function App() {
   }
   const account = demo ? "local-demo" : session?.user.id;
   const authProps = { settings, busy, authorize };
-  if (checking) return <p role="status">Перевіряємо сеанс…</p>;
+  if (checking)
+    return (
+      <p role="status">
+        {code && page.searchParams.get("state")?.startsWith("drive-")
+          ? "Перевіряємо доступ до Google Drive і створюємо першу копію…"
+          : "Перевіряємо сеанс…"}
+      </p>
+    );
   const alert = message && (
     <Alert severity="error" onClose={() => setMessage("")}>
       {message}

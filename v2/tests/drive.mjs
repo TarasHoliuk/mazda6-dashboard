@@ -21,8 +21,13 @@ await drive.write("car","Demo",content);
 assert.equal(calls[5].init.method,"PATCH");
 responses.push({files:[{id:"file",ownedByMe:true,shared:true}]});
 await assert.rejects(drive.write("car","Demo",content));
+for (const page of [{files:[],incompleteSearch:true},{files:[],nextPageToken:"more"},{files:[{id:"file",ownedByMe:true}]}]) {
+  responses.push(page);
+  await assert.rejects(drive.write("car","Demo",content));
+}
 responses.push({access_token:"test",scope:"profile"});
 await assert.rejects(tokens("test","test",{}));
 responses.push({access_token:"test",scope});
 assert.equal((await tokens("test","test",{})).access_token,"test");
 console.log("PASS Drive scopes, private folder, create/update, CSV equality");
+await import("./drive-flow.mjs");

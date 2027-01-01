@@ -41,19 +41,21 @@ export function googleDrive(token: string, space: string): BackupTarget {
       (parent
         ? " and '" + parent + "' in parents"
         : " and mimeType='application/vnd.google-apps.folder' and 'root' in parents");
-    const { files } = await request(
+    const { files, nextPageToken, incompleteSearch } = await request(
       api +
         "?" +
         new URLSearchParams({
           q,
-          fields: "files(id,shared,ownedByMe)",
+          fields: "nextPageToken,incompleteSearch,files(id,shared,ownedByMe)",
           spaces: "drive",
         }),
     );
     if (
+      nextPageToken ||
+      incompleteSearch ||
       files.some(
         (x: { shared: boolean; ownedByMe: boolean }) =>
-          x.shared || !x.ownedByMe,
+          x.shared !== false || !x.ownedByMe,
       ) ||
       files.length > 1
     )

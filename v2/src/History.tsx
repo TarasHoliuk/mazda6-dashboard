@@ -301,7 +301,15 @@ export function HistoryBar({
     </>
   );
 }
-export function Transcript({ turns }: { turns: Turn[] }) {
+export function Transcript({
+  turns,
+  reopen,
+  disabled,
+}: {
+  turns: Turn[];
+  reopen: (turn: Turn) => void;
+  disabled: boolean;
+}) {
   const [expanded, expand] = useState(false);
   return (
     <>
@@ -326,6 +334,17 @@ export function Transcript({ turns }: { turns: Turn[] }) {
             <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
               Відмітка · {t.answer}
             </Typography>
+          )}
+          {!!t.matches?.length && (
+            <Button
+              variant="outlined"
+              size="small"
+              disabled={disabled}
+              sx={{ alignSelf: "flex-start" }}
+              onClick={() => reopen(t)}
+            >
+              Відкрити збіги · {t.matches.length}
+            </Button>
           )}
         </Stack>
       ))}

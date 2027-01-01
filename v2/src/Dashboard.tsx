@@ -8,8 +8,7 @@ import {
 } from "lucide-react";
 import { SymbolTile, Monthly } from "./Visuals";
 import { startDraft } from "./eventDraft";
-import Photos from "./Photos";
-import { DocumentManager } from "./DocumentPhotos";
+import Photos, { EntryPhotos } from "./Photos";
 import { JournalRows } from "./JournalRows";
 import type { Journal } from "./journal";
 import { driving, stationName } from "./fuel";
@@ -1136,30 +1135,12 @@ export default function Dashboard({
             attachments={
               dialog.action === "edit" &&
               journal && (
-                <>
-                  {dialog.item.photoCount !== 0 && (
-                    <Photos
-                      auto
-                      key={
-                        "preview-" +
-                        dialog.item.id +
-                        "-" +
-                        dialog.item.photoCount
-                      }
-                      load={() =>
-                        journal.photos(car.vehicle_id, dialog.item.id)
-                      }
-                    />
-                  )}
-                  <DocumentManager
-                    key={dialog.item.id}
-                    car={car.vehicle_id}
-                    item={dialog.item.id}
-                    count={dialog.item.photoCount}
-                    journal={journal}
-                    refresh={refresh}
-                  />
-                </>
+                <EntryPhotos
+                  car={car.vehicle_id}
+                  item={dialog.item}
+                  journal={journal}
+                  refresh={refresh}
+                />
               )
             }
             draft={

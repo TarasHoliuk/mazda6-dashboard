@@ -46,6 +46,11 @@ export interface Ledger {
   drive: number[];
 }
 export interface Vehicle {
+  engine?: string | null;
+  transmission?: string | null;
+  variant?: string | null;
+  care?: import("./care").Care;
+  care_revision?: number;
   make?: string | null;
   model?: string | null;
   year?: number | null;

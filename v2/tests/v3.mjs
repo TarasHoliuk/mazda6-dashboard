@@ -229,6 +229,7 @@ try {
   assert.equal((await run("select * from autostat_private.snapshot($1)",alice)).length,0);
   await db.exec("update public.vehicles set active=true");
   await db.exec(await file("v9"));
+  await db.exec(await file("v20"));
   await login(alice);
   for (const plate of ["00AA1234","28AA1234","AA123AА","---","AA1234ЖЯ","T1AB12345"])
     await fail(saveCar(null,0,{...spec,plate}),"22023");
@@ -240,6 +241,28 @@ try {
     assert.equal((await run("select plate from public.vehicles where vehicle_id=$1",replacement))[0].plate,canonical);
   }
   console.log("PASS VIN and permanent, EV and transit plates");
+  await saveCar(replacement,rev++,{...spec,engine:" 2.5 ",transmission:"AT",variant:"Grand"});
+  await saveCar(replacement,rev++,spec);
+  assert.deepEqual((await run("select engine,transmission,variant from public.vehicles where vehicle_id=$1",replacement))[0],{engine:"2.5",transmission:"AT",variant:"Grand"});
+  await fail(saveCar(replacement,rev,{...spec,engine:"x".repeat(101)}),"22001");
+  const vid=randomUUID();
+  const careVisit={...sample,kind:"visit",id:vid,odometer_km:null,comments:visit.comments,category:"СТО",visit:{...visit,expense_id:vid}};
+  const data={jobs:[{id:"custom",name:"Oil",km:10000,links:[vid]}]};
+  const plan=(revision,fields=data,event=null,version=1)=>run("select public.save_care($1,$2,$3,$4,$6,$5) val",replacement,revision,fields,event,version,vid);
+  await login(bob);
+  await fail(plan(0,data,careVisit),"42501");
+  await login(alice);
+  await fail(plan(0,{jobs:[{...data.jobs[0],km:0}]},careVisit),"22023");
+  await fail(plan(0,data,careVisit,2),"PT409");
+  assert.equal((await ledger(replacement)).items.length,0);
+  assert.equal((await plan(0,data,careVisit))[0].val,1);
+  await fail(plan(0),"PT409");
+  await fail(plan(1,data,null,2),"PT409");
+  await plan(1);
+  await remove(replacement,vid,1);
+  await fail(plan(2),"PT409");
+  assert.deepEqual((await run("select care from public.vehicles where vehicle_id=$1",replacement))[0].care,data);
+  console.log("PASS passport compatibility, owner isolation, rollback and atomic completion");
   const batch=(rows,n=0)=>run("select public.import_events($1,$2,$3::jsonb) as n",replacement,n,JSON.stringify(rows));
   const upload=key=>run("insert into storage.objects values ('vehicle-photos',$1)",key);
   const cover=alice+"/"+replacement+"/cover.webp";

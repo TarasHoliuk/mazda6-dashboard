@@ -1,3 +1,4 @@
+import { VinLookup } from "./VehicleLookup";
 import { plateValue, validPlate, validVin } from "./carIds";
 import { useState, type FormEvent } from "react";
 import {
@@ -23,6 +24,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import "./cars.css";
 
 type Props = {
+  summary: (v: Vehicle) => React.ReactNode;
   cars: Vehicle[];
   owner: string;
   client: SupabaseClient | null;
@@ -74,6 +76,9 @@ export function CarForm({
   const [draft, setDraft] = useState({
     make: car.make ?? "",
     model: car.model ?? "",
+    engine: car.engine ?? "",
+    transmission: car.transmission ?? "",
+    variant: car.variant ?? "",
     year: String(car.year ?? ""),
     vin: car.vin ?? "",
     plate: car.plate ?? "",
@@ -183,6 +188,9 @@ export function CarForm({
           vehicle_name: needName ? make + " " + model : car.vehicle_name,
           make: make || null,
           model: model || null,
+          engine: draft.engine.trim() || null,
+          transmission: draft.transmission.trim() || null,
+          variant: draft.variant.trim() || null,
           vin: vin || null,
           plate: (samePlate ? car.plate : plateValue(draft.plate)) || null,
           year: year ? +year : null,
@@ -234,8 +242,35 @@ export function CarForm({
               {field("year", "Рік випуску", 4)}
               {field("tank", "Об’єм бака, л", 10)}
             </div>
+            <div className="car-fields">
+              {field("engine", "Двигун", 100)}
+              {field("transmission", "Коробка передач", 100)}
+            </div>
+            {field("variant", "Модифікація", 100)}
             {field("plate", "Номерний знак", 20)}
             {field("vin", "VIN", 17)}
+            <VinLookup
+              key={vin}
+              vin={vin}
+              plate={draft.plate}
+              apply={(fields) =>
+                setDraft((old) => ({
+                  ...old,
+                  ...Object.fromEntries(
+                    Object.entries(fields).filter(
+                      ([k, v]) =>
+                        !old[k as keyof typeof old] &&
+                        v.length <=
+                          (k === "year"
+                            ? 4
+                            : k === "make" || k === "model"
+                              ? 48
+                              : 100),
+                    ),
+                  ),
+                }))
+              }
+            />
             {creating ? (
               <>
                 <p>Початковий пробіг можна додати пізніше в журналі.</p>
@@ -387,6 +422,7 @@ export function ImportButton({
   );
 }
 export default function Cars({
+  summary,
   cars,
   save,
   remove,
@@ -452,7 +488,26 @@ export default function Cars({
                 <dt>VIN</dt>
                 <dd>{car.vin || "—"}</dd>
               </div>
+              {car.engine && (
+                <div>
+                  <dt>Двигун</dt>
+                  <dd>{car.engine}</dd>
+                </div>
+              )}
+              {car.transmission && (
+                <div>
+                  <dt>Коробка</dt>
+                  <dd>{car.transmission}</dd>
+                </div>
+              )}
+              {car.variant && (
+                <div>
+                  <dt>Модифікація</dt>
+                  <dd>{car.variant}</dd>
+                </div>
+              )}
             </dl>
+            {summary(car)}
             <div className="car-row">
               <Button variant="outlined" onClick={() => setEditing(car)}>
                 Редагувати

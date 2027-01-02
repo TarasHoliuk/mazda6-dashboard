@@ -1,0 +1,131 @@
+.care-summary {
+  margin: 0 0 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.care-wide {
+  padding: 16px 22px;
+  margin: 16px 0 22px;
+}
+.care-head,
+.care-row,
+.care-last,
+.care-head strong,
+.care-last button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.care-head,
+.care-last {
+  justify-content: space-between;
+}
+.care-last {
+  font-size: 14px;
+  margin: 8px 0;
+}
+.care-last button {
+  border: 0;
+  background: none;
+  color: var(--blue, #2556d0);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  text-align: left;
+}
+.care-body small,
+.care-summary small {
+  color: #556681;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.care-body {
+  overflow-wrap: anywhere;
+}
+.care-work {
+  border: 1px solid var(--edge);
+  padding: 16px;
+  border-radius: 16px;
+}
+.care-work summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 12px 0;
+}
+.care-level {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 12px;
+  background: #ecf2fc;
+  color: #355380;
+}
+.care-level.tone1 {
+  background: #fff1d7;
+  color: #855000;
+}
+.care-level.tone2,
+.care-level.tone3 {
+  background: #ffebea;
+  color: #a42a27;
+}
+.care-metrics,
+.care-wide .care-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.care-metrics:empty {
+  display: none;
+}
+.care-work .care-metrics,
+.care-suggest {
+  background: #f5f8fe;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 12px 0;
+}
+.care-work .care-metrics b {
+  display: block;
+  font-size: 17px;
+  margin: 4px 0;
+}
+.care-work .care-metrics span {
+  font-size: 13px;
+}
+.care-body .MuiButton-root,
+.care-summary .MuiButton-root {
+  text-transform: none;
+  gap: 5px;
+}
+.vtop .wide-bell {
+  margin-left: auto;
+}
+@media (max-width: 960px) {
+  .wide-bell {
+    display: none;
+  }
+  .care-wide .care-pair {
+    display: block;
+  }
+  .vmob .vehicle-choice {
+    min-width: 0;
+    flex: 1;
+  }
+  .care-work {
+    padding: 12px;
+  }
+  .care-body.MuiDialogContent-root {
+    padding: 14px;
+  }
+  .care-wide {
+    padding: 14px;
+  }
+  .care-metrics {
+    gap: 12px 8px;
+  }
+}

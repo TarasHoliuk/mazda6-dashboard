@@ -54,6 +54,7 @@ export function Navigation({
   toggle,
   chat,
   thumbnail,
+  bell,
 }: {
   tab: number;
   active: Vehicle[];
@@ -65,6 +66,7 @@ export function Navigation({
   toggle: () => void;
   chat: boolean;
   thumbnail: React.ReactNode;
+  bell: React.ReactNode;
 }) {
   const [anchor, menu] = useState<HTMLElement | null>(null);
   const [more, show] = useState(false);
@@ -200,11 +202,13 @@ export function Navigation({
         <div className="vmob">
           <img src="./brand/mark.svg" alt="Відмітка" />
           {picker(true)}
+          {bell}
           <a href="#profile" aria-label="Мій профіль">
             <UserRound size={21} />
           </a>
         </div>
         <h1>{title}</h1>
+        <div className="wide-bell">{bell}</div>
         {plus}
       </div>
       <nav className="dock" aria-label="Розділи">

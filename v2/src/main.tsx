@@ -1,3 +1,4 @@
+import { useCare } from "./ServicePlan";
 import { Navigation, routes } from "./Navigation";
 import CarPhoto from "./CarPhoto";
 import { CarForm, lastReading } from "./Cars";
@@ -516,6 +517,9 @@ function Garage({
           p_id: next.vehicle_id || null,
           p_revision: next.revision ?? 0,
           p_car: {
+            engine: next.engine,
+            transmission: next.transmission,
+            variant: next.variant,
             make,
             model,
             year,
@@ -576,6 +580,54 @@ function Garage({
       setSaving(false);
     }
   }
+  const care = useCare(
+    cars,
+    demo ? null : journal,
+    async (vehicle, data, ref, create) => {
+      if (saving) throw Error("Дочекайтеся попереднього збереження.");
+      if (import.meta.env.DEV && demo) {
+        if (create && ref)
+          await mutate({ ...ref, vehicleId: vehicle.vehicle_id });
+        setCars(
+          (old) =>
+            old?.map((c) =>
+              c.vehicle_id === vehicle.vehicle_id
+                ? {
+                    ...c,
+                    care: data,
+                    care_revision: (c.care_revision ?? 0) + 1,
+                  }
+                : c,
+            ) ?? null,
+        );
+        return;
+      }
+      if (!client) throw Error("Сеанс завершено.");
+      setSaving(true);
+      try {
+        const { error } = await client.rpc("save_care", {
+          p_vehicle: vehicle.vehicle_id,
+          p_revision: vehicle.care_revision ?? 0,
+          p_data: data,
+          p_ref: ref?.id ?? null,
+          p_version: create ? 1 : (ref?.version ?? null),
+          p_event: create ? ref : null,
+        });
+        if (error) {
+          if (error.code === "PT409") await load();
+          throw Error(
+            error.code === "PT409"
+              ? "План або візит змінився. Відкрийте його повторно."
+              : "Не вдалося зберегти план. Перевірте дані та зв’язок.",
+          );
+        }
+        await load(true);
+      } finally {
+        setSaving(false);
+      }
+    },
+    mutate,
+  );
   const one = fleet.length === 1;
   const canChat = !!client && !!journal && !demo;
   const last = one ? lastReading(car) : undefined;
@@ -594,7 +646,9 @@ function Garage({
     ) : null;
   return (
     <div className={"workspace" + (compact ? " compressed" : "")}>
+      {care.dialog}
       <Navigation
+        bell={active.length ? care.bell : null}
         name={name}
         tab={tab}
         active={active}
@@ -649,6 +703,7 @@ function Garage({
           <>
             {(tab === 3 || (!profile && !car)) && (
               <Cars
+                summary={(v) => care.card(v)}
                 cars={cars}
                 save={saveVehicle}
                 client={client}
@@ -674,7 +729,13 @@ function Garage({
                     {car.plate && <b className="plate">{car.plate}</b>}
                   </div>
                   <p>
-                    {[car.year, car.tank_l && "Бак " + car.tank_l + " л"]
+                    {[
+                      car.year,
+                      car.engine,
+                      car.transmission,
+                      car.variant,
+                      car.tank_l && "Бак " + car.tank_l + " л",
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
@@ -712,6 +773,7 @@ function Garage({
                 </div>
               </section>
             )}
+            {one && (tab === 4 || tab === 2) && care.card(car, true)}
             {passport && one && (
               <CarForm
                 car={car}

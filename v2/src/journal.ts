@@ -204,7 +204,7 @@ export class Journal {
     const { data, error } = await this.client
       .from("vehicles")
       .select(
-        "vehicle_id,vehicle_name,distance_km,make,model,vin,plate,year,active,revision,tank_l",
+        "vehicle_id,vehicle_name,distance_km,make,model,vin,plate,year,active,revision,tank_l,engine,transmission,variant,care_revision,care",
       )
       .order("vehicle_name")
       .order("vehicle_id");
